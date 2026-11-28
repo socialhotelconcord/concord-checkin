@@ -3,10 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
-   <script>
-    document.write('<scr' + 'ipt src="https://jsdelivr.net' + 'tesseract.js@5/dist/tesseract.min.js"></scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="https://sheetjs.com' + 'xlsx-0.20.1/package/dist/xlsx.full.min.js"></scr' + 'ipt>');
-  </script>
+       <script src="https://jsdelivr.net"></script>
+  <script src="https://sheetjs.com"></script>
   <style>
     :root {
       --navy: #0f2537;
@@ -355,20 +353,46 @@
     ctx.putImageData(imgData, 0, 0);
   }
 
-  async function runBackgroundOCR() {
+   async function runBackgroundOCR() {
     const canvas = document.getElementById('docCanvas');
     if (!canvas.width) return;
-    setBanner('🔍 Lettura caratteri MRZ in corso...', '#fef9c3', '#eab308', '#854d0e');
+    setBanner('🔍 Ritaglio striscia MRZ e lettura caratteri in corso...', '#fef9c3', '#eab308', '#854d0e');
     try {
+      // 1. Ritaglia solo il 42% inferiore (fascia <<<) e ingrandisce 2x
+      const mrzCanvas = document.createElement('canvas');
+      const cropY = Math.floor(canvas.height * 0.58);
+      const cropH = canvas.height - cropY;
+      mrzCanvas.width = canvas.width * 2;
+      mrzCanvas.height = cropH * 2;
+
+      const mCtx = mrzCanvas.getContext('2d');
+      mCtx.drawImage(canvas, 0, cropY, canvas.width, cropH, 0, 0, mrzCanvas.width, mrzCanvas.height);
+
+      // 2. Bianco e nero puro ad alto contrasto per far risaltare i caratteri OCR-B
+      const imgData = mCtx.getImageData(0, 0, mrzCanvas.width, mrzCanvas.height);
+      const d = imgData.data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += d[i];
+      const threshold = (sum / (d.length / 4)) * 0.85;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = d[i] < threshold ? 0 : 255;
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
+      mCtx.putImageData(imgData, 0, 0);
+
+      // 3. Lettura Tesseract con whitelist ICAO
       const worker = await Tesseract.createWorker('eng');
       await worker.setParameters({
         tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+        tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK
       });
-      const { data: { text } } = await worker.recognize(canvas);
+      const { data: { text } } = await worker.recognize(mrzCanvas);
       await worker.terminate();
+
       document.getElementById('mrzBox').value = text.trim();
       parseMRZText();
     } catch (e) {
+      console.error(e);
       highlightFields();
       setBanner('⚠️ OCR non riuscito: compila manualmente i campi evidenziati in giallo.', '#fee2e2', '#dc2626', '#991b1b');
     }
@@ -405,8 +429,8 @@
       document.getElementById('docType').value = 'Passaporto';
       document.getElementById('issuingCountry').value = cleanLetters(l1.substring(2, 5).replace(/</g, ''));
       const names = l1.substring(5).split('<<');
-      document.getElementById('lastName').value = cleanLetters((names || '').replace(/</g, ' ')).trim();
-      document.getElementById('firstName').value = cleanLetters((names || '').replace(/</g, ' ')).trim();
+      document.getElementById('lastName').value = cleanLetters((names[0] || '').replace(/</g, ' ')).trim();
+      document.getElementById('firstName').value = cleanLetters((names[1] || '').replace(/</g, ' ')).trim();
       document.getElementById('docNumber').value = l2.substring(0, 9).replace(/</g, '');
       document.getElementById('nationality').value = cleanLetters(l2.substring(10, 13).replace(/</g, ''));
       document.getElementById('birthDate').value = fmtDate(cleanDigits(l2.substring(13, 19)), true);
@@ -426,8 +450,8 @@
       document.getElementById('expiryDate').value = fmtDate(cleanDigits(l2.substring(8, 14)), false);
       document.getElementById('nationality').value = cleanLetters(l2.substring(15, 18).replace(/</g, ''));
       const names = l3.split('<<');
-      document.getElementById('lastName').value = cleanLetters((names || '').replace(/</g, ' ')).trim();
-      document.getElementById('firstName').value = cleanLetters((names || '').replace(/</g, ' ')).trim();
+      document.getElementById('lastName').value = cleanLetters((names[0] || '').replace(/</g, ' ')).trim();
+      document.getElementById('firstName').value = cleanLetters((names[1] || '').replace(/</g, ' ')).trim();
     }
 
     const missing = highlightFields();
@@ -438,8 +462,7 @@
     }
     document.getElementById('roomNumber').focus();
   }
-  
-  function fmtDate(yymmdd, isBirth) {
+
     if (!/^\d{6}$/.test(yymmdd)) return '';
     const yy = parseInt(yymmdd.substring(0, 2), 10);
     const curYY = new Date().getFullYear() % 100;
