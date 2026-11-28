@@ -62,7 +62,7 @@
       background: #0f172a; border-radius: 8px; min-height: 150px;
       display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 8px;
     }
-    canvas { max-width: 100%; max-height: 190px; }
+    canvas { max-width: 100%; max-height: 340px; }
     .controls { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 8px; }
     .controls input[type="range"] { flex: 1; }
 
@@ -352,20 +352,21 @@
     ctx.putImageData(imgData, 0, 0);
   }
 
-  async function runBackgroundOCR() {
+   async function runBackgroundOCR() {
     const canvas = document.getElementById('docCanvas');
     if (!canvas.width) return;
-    setBanner('🔍 Ritaglio striscia MRZ e lettura caratteri in corso...', '#fef9c3', '#eab308', '#854d0e');
+    setBanner('🔍 Analisi immagine completa e lettura MRZ in corso...', '#fef9c3', '#eab308', '#854d0e');
     try {
+      // 1. Ingrandisce 1.5x l'intera immagine per rendere nitidi i caratteri piccoli
       const mrzCanvas = document.createElement('canvas');
-      const cropY = Math.floor(canvas.height * 0.58);
-      const cropH = canvas.height - cropY;
-      mrzCanvas.width = canvas.width * 2;
-      mrzCanvas.height = cropH * 2;
+      const scale = 1.5;
+      mrzCanvas.width = Math.floor(canvas.width * scale);
+      mrzCanvas.height = Math.floor(canvas.height * scale);
 
       const mCtx = mrzCanvas.getContext('2d');
-      mCtx.drawImage(canvas, 0, cropY, canvas.width, cropH, 0, 0, mrzCanvas.width, mrzCanvas.height);
+      mCtx.drawImage(canvas, 0, 0, mrzCanvas.width, mrzCanvas.height);
 
+      // 2. Bianco e nero puro ad alto contrasto
       const imgData = mCtx.getImageData(0, 0, mrzCanvas.width, mrzCanvas.height);
       const d = imgData.data;
       let sum = 0;
@@ -377,10 +378,11 @@
       }
       mCtx.putImageData(imgData, 0, 0);
 
+      // 3. Tesseract con PSM.SPARSE_TEXT: trova le righe <<< ovunque siano nella foto!
       const worker = await Tesseract.createWorker('eng');
       await worker.setParameters({
         tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-        tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK
+        tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT
       });
       const { data: { text } } = await worker.recognize(mrzCanvas);
       await worker.terminate();
