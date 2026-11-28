@@ -329,12 +329,11 @@
     img.src = imgUrl;
   }
 
-    function applyContrast() {
+      function applyContrast() {
     if (!currentImg) return;
     const canvas = document.getElementById('docCanvas');
     const ctx = canvas.getContext('2d');
     const sliderVal = parseInt(document.getElementById('contrastSlider').value, 10);
-    // Trasforma il valore slider (70..200) in fattore di contrasto su scala di grigi
     const contrast = (sliderVal - 100) * 1.4;
     const factor = (259 * (contrast + 255)) / (255 * (259 - contrast));
 
@@ -353,12 +352,11 @@
     ctx.putImageData(imgData, 0, 0);
   }
 
-   async function runBackgroundOCR() {
+  async function runBackgroundOCR() {
     const canvas = document.getElementById('docCanvas');
     if (!canvas.width) return;
     setBanner('🔍 Ritaglio striscia MRZ e lettura caratteri in corso...', '#fef9c3', '#eab308', '#854d0e');
     try {
-      // 1. Ritaglia solo il 42% inferiore (fascia <<<) e ingrandisce 2x
       const mrzCanvas = document.createElement('canvas');
       const cropY = Math.floor(canvas.height * 0.58);
       const cropH = canvas.height - cropY;
@@ -368,7 +366,6 @@
       const mCtx = mrzCanvas.getContext('2d');
       mCtx.drawImage(canvas, 0, cropY, canvas.width, cropH, 0, 0, mrzCanvas.width, mrzCanvas.height);
 
-      // 2. Bianco e nero puro ad alto contrasto per far risaltare i caratteri OCR-B
       const imgData = mCtx.getImageData(0, 0, mrzCanvas.width, mrzCanvas.height);
       const d = imgData.data;
       let sum = 0;
@@ -380,7 +377,6 @@
       }
       mCtx.putImageData(imgData, 0, 0);
 
-      // 3. Lettura Tesseract con whitelist ICAO
       const worker = await Tesseract.createWorker('eng');
       await worker.setParameters({
         tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
@@ -463,6 +459,7 @@
     document.getElementById('roomNumber').focus();
   }
 
+  function fmtDate(yymmdd, isBirth) {
     if (!/^\d{6}$/.test(yymmdd)) return '';
     const yy = parseInt(yymmdd.substring(0, 2), 10);
     const curYY = new Date().getFullYear() % 100;
