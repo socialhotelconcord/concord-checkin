@@ -264,8 +264,8 @@
   function startListening() {
     if (eventSource) eventSource.close();
     const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-    eventSource = new EventSource(`https://ntfy.sh/${topic}/sse`);
-    eventSource.onopen = () => {
+    eventSource = new EventSource('https://ntfy.sh' + topic + '/sse');
+     eventSource.onopen = () => {
       document.getElementById('connStatus').textContent = `Connesso (${currentTerm.toUpperCase()})`;
     };
     eventSource.onerror = () => {
@@ -279,7 +279,7 @@
   setInterval(async () => {
     try {
       const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-      const res = await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=30s`);
+      const res = await fetch('https://ntfy.sh' + topic + '/json?poll=1&since=30s');
       if (res.ok) {
         const text = await res.text();
         text.trim().split('\n').forEach(line => {
