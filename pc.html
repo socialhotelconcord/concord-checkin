@@ -291,7 +291,7 @@
 
   startListening();
 
-  function loadIncomingImage(url) {
+   function loadIncomingImage(url, attempt = 1) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -301,11 +301,14 @@
       runBackgroundOCR();
     };
     img.onerror = () => {
-      setBanner('❌ Errore nel download immagine dal canale temporaneo.', '#fee2e2', '#dc2626', '#991b1b');
+      if (attempt < 3) {
+        setTimeout(() => loadIncomingImage(url, attempt + 1), 1000);
+      } else {
+        setBanner('❌ Errore nel download immagine. Riprova a scattare.', '#fee2e2', '#dc2626', '#991b1b');
+      }
     };
-    img.src = url + '?t=' + Date.now();
+    img.src = url;
   }
-
   function renderCanvas() {
     if (!currentImg) return;
     const canvas = document.getElementById('docCanvas');
