@@ -452,15 +452,14 @@
       el.classList.add('check-needed');
     }
   }
-
   function parseMRZLines(lines) {
     if (lines.length < 2) return;
 
     // FORMATO TD1 (3 righe da 30 caratteri - CIE Italiana / ID Card Europea)
-    if (lines.length >= 3 && lines.length <= 34) {
-      const l1 = lines.padEnd(30, '<');
-      const l2 = lines.padEnd(30, '<');
-      const l3 = lines.padEnd(30, '<');
+    if (lines.length >= 3 && lines.at(0).length <= 34) {
+      const l1 = lines.at(lines.length - 3).padEnd(30, '<');
+      const l2 = lines.at(lines.length - 2).padEnd(30, '<');
+      const l3 = lines.at(lines.length - 1).padEnd(30, '<');
 
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
       const docNum = l1.slice(5, 14).replace(/</g, '');
@@ -471,8 +470,8 @@
       const nat = fixLetters(l2.slice(15, 18)).replace(/</g, '');
 
       const nameParts = l3.split('<<');
-      const cognome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
-      const nome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
+      const cognome = fixLetters(nameParts.at(0) || '').replace(/</g, ' ').trim();
+      const nome = fixLetters(nameParts.at(1) || '').replace(/</g, ' ').trim();
 
       document.getElementById('fTipoDoc').value = docType;
       fillField('fCognome', cognome, true);
@@ -491,13 +490,13 @@
     }
 
     // FORMATO TD3 (2 righe da 44 caratteri - Passaporto)
-    const l1 = lines[lines.length - 2].padEnd(44, '<');
-    const l2 = lines[lines.length - 1].padEnd(44, '<');
+    const l1 = lines.at(lines.length - 2).padEnd(44, '<');
+    const l2 = lines.at(lines.length - 1).padEnd(44, '<');
 
     const nameRaw = l1.slice(5);
     const nameParts = nameRaw.split('<<');
-    const cognome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
-    const nome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
+    const cognome = fixLetters(nameParts.at(0) || '').replace(/</g, ' ').trim();
+    const nome = fixLetters(nameParts.at(1) || '').replace(/</g, ' ').trim();
 
     const docNum = l2.slice(0, 9).replace(/</g, '');
     const nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
@@ -519,8 +518,7 @@
     fillField('fResidenza', '', false);
 
     setBanner('✅ Passaporto letto con successo! Verifica i campi verdi e completa quelli gialli.', '#dcfce7', '#16a34a', '#166534');
-  }
-
+  } 
   function addGuestToTable() {
     const cognome = document.getElementById('fCognome').value.trim().toUpperCase();
     const nome = document.getElementById('fNome').value.trim().toUpperCase();
