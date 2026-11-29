@@ -185,30 +185,35 @@
       if (blob) sendBlobToPC(blob);
     }, 'image/jpeg', 0.90);
   }
-  
-  async function sendBlobToPC(blob) {
+    async function sendBlobToPC(blob) {
     const targetTerm = termSelect.value;
     const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
+    const url = 'https://ntfy.sh/' + topic;
 
     setMsg('⏳ Invio foto al PC (' + targetTerm + ')...', '#fde047');
 
-    try {
-      const response = await fetch('https://ntfy.sh/' + topic, {
-        method: 'PUT',
-        body: blob,
-        headers: {
-          'Filename': 'documento.jpg'
-        }
-      });
+    for (const method of ['PUT', 'POST']) {
+      try {
+        const response = await fetch(url, {
+          method: method,
+          body: blob,
+          headers: {
+            'Filename': 'documento.jpg',
+            'Expires': '120'
+          }
+        });
 
-      if (response.ok) {
-        setMsg('✅ Foto inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
-      } else {
-        setMsg('❌ Errore server (' + response.status + '). Riprova.', '#f87171');
+        if (response.ok) {
+          setMsg('✅ Foto inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
+          return;
+        }
+      } catch (err) {
+        console.warn('Tentativo ' + method + ' fallito:', err);
       }
-    } catch (err) {
-      setMsg('❌ Errore di rete: ' + err.message, '#f87171');
     }
+
+    setMsg('❌ Rete bloccata o offline. Controlla Wi-Fi / 4G del telefono e riprova.', '#f87171');
+  }  
   }
 </script>
 </body>
