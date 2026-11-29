@@ -3,25 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
-    <script>
-    function loadScriptFallback(urls, idx = 0) {
-      if (idx >= urls.length) return;
-      const s = document.createElement('script');
-      s.src = urls[idx];
-      s.onerror = () => loadScriptFallback(urls, idx + 1);
-      document.head.appendChild(s);
-    }
-    loadScriptFallback([
-      'https://jsdelivr.net',
-      'https://cloudflare.com',
-      'https://unpkg.com'
-    ]);
-    loadScriptFallback([
-      'https://jsdelivr.net',
-      'https://cloudflare.com',
-      'https://unpkg.com'
-    ]);
-  </script>
+    <script src="tesseract.min.js"></script>
+  <script src="xlsx.full.min.js"></script> 
   <style>
     :root {
       --navy: #0f2537;
