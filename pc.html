@@ -491,17 +491,15 @@
       setBanner('✅ CIE / Carta d\'Identità letta con successo! Verifica i campi verdi e completa quelli gialli.', '#dcfce7', '#16a34a', '#166534');
       return;
     }
-    // FORMATO TD3 (2 righe da 44 caratteri - Passaporto)
+       // FORMATO TD3 (2 righe da 44 caratteri - Passaporto)
     const l1 = lines.at(lines.length - 2).padEnd(44, '<');
     const l2 = lines.at(lines.length - 1).padEnd(44, '<');
 
-    // Pulisce la zona Cognome<<Nome eliminando la coda di riempimento letta male (es. CLLLCLKL...)
+    // 1. Estrazione Cognome e Nome dalla Riga 1
     let nameZone = l1.slice(5, 44);
     nameZone = nameZone.replace(/<[CLK1E]{3,}$/, '').replace(/<{2,}.*$/, (m) => m.includes('<<') ? m : '');
-    // Se c'è ancora una coda di riempimento tipo CLLLCL senza '<', la taglia
     nameZone = nameZone.replace(/([A-Z]{2,})([CLK]{4,})$/, '$1');
 
-    // Separa Cognome e Nome (gestisce sia '<<' sia eventuali 'CC' / '<C' / 'C<' letti per errore)
     let rawParts = nameZone.split('<<');
     if (rawParts.length < 2) {
       rawParts = nameZone.split(/<C|C<|CC/);
@@ -516,12 +514,33 @@
     const cognome = cleanNamePart(rawParts.at(0));
     const nome = cleanNamePart(rawParts.slice(1).join(' '));
 
-    const docNum = l2.slice(0, 9).replace(/</g, '');
-    const nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
-    const birthDate = parseMRZDate(l2.slice(13, 19), false);
-    const sexRaw = fixLetters(l2.slice(20, 21));
-    const sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
-    const expDate = parseMRZDate(l2.slice(21, 27), true);
+    // 2. Estrazione ancorata dalla Riga 2 (immune allo slittamento dei caratteri!)
+    // Normalizza i caratteri nelle posizioni numeriche/lettere per trovare il blocco: [3 lettere Stato][6 cifre nascita][1 check][M/F/<][6 cifre scadenza]
+    let docNum = '', nat = '', birthDate = '', sex = '', expDate = '';
+    const mrzAnchor = l2.match(/([A-Z0-9<]{8,10})([A-Z0-9]{3})([0-9OQDILZSB]{6})([0-9OQDILZSB])([MF<01])([0-9OQDILZSB]{6})/);
+
+    if (mrzAnchor) {
+      docNum = mrzAnchor.at(1).slice(0, 9).replace(/</g, '');
+      nat = fixLetters(mrzAnchor.at(2)).replace(/</g, '');
+      birthDate = parseMRZDate(mrzAnchor.at(3), false);
+      const sexRaw = fixLetters(mrzAnchor.at(5));
+      sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
+      expDate = parseMRZDate(mrzAnchor.at(6), true);
+    } else {
+      // Fallback posizionale classico
+      docNum = l2.slice(0, 9).replace(/</g, '');
+      nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
+      birthDate = parseMRZDate(l2.slice(13, 19), false);
+      const sexRaw = fixLetters(l2.slice(20, 21));
+      sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
+      expDate = parseMRZDate(l2.slice(21, 27), true);
+    }
+
+    // Se la cittadinanza sulla riga 2 è ancora sporca, la recupera dal codice Stato in cima alla riga 1 (es. P<NOR -> NOR)
+    if (!/^[A-Z]{3}$/.test(nat)) {
+      const natFromL1 = fixLetters(l1.slice(2, 5)).replace(/</g, '');
+      if (/^[A-Z]{3}$/.test(natFromL1)) nat = natFromL1;
+    }
 
     document.getElementById('fTipoDoc').value = 'PASSP';
     fillField('fCognome', cognome, true);
@@ -536,7 +555,7 @@
     fillField('fResidenza', '', false);
 
     setBanner('✅ Passaporto letto con successo! Verifica i campi verdi e completa quelli gialli.', '#dcfce7', '#16a34a', '#166534');
-  }    
+  }   
   function addGuestToTable() {
     const cognome = document.getElementById('fCognome').value.trim().toUpperCase();
     const nome = document.getElementById('fNome').value.trim().toUpperCase();
