@@ -23,6 +23,11 @@
       border-bottom: 3px solid var(--gold);
     }
     header h1 { margin: 0; font-size: 18px; letter-spacing: 0.4px; }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .term-select {
+      padding: 5px 10px; border-radius: 8px; border: 2px solid var(--gold);
+      font-weight: 800; font-size: 13px; color: var(--navy); background: #fff; cursor: pointer;
+    }
     .badge-live {
       background: #16a34a; color: #fff; padding: 5px 12px; border-radius: 20px;
       font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px;
@@ -93,7 +98,13 @@
 
 <header>
   <h1>🏨 HOTEL CONCORD TORINO — Ricezione & Export protel PMS</h1>
-  <div class="badge-live"><span class="dot"></span> <span id="connStatus">In ascolto canale ntfy...</span></div>
+  <div class="header-right">
+    <select id="pcTermSelect" class="term-select" onchange="changeTerminal()">
+      <option value="t1">TERMINALE 1</option>
+      <option value="t2">TERMINALE 2</option>
+    </select>
+    <div class="badge-live"><span class="dot"></span> <span id="connStatus">Connessione...</span></div>
+  </div>
 </header>
 
 <main>
@@ -213,13 +224,16 @@
   </div>
 </main>
 <script>
-  const NTFY_TOPIC = 'concord_doc_9921_torino';
+  let currentTerm = localStorage.getItem('concord_pc_term') || 't1';
   let currentImg = null;
   let currentRotation = 0;
   let highContrast = true;
   let guests = JSON.parse(localStorage.getItem('concord_guests_v1') || '[]');
+  let eventSource = null;
+  let lastMsgId = null;
 
-  document.getElementById('fArrivo').value = new Date().toISOString().split('T')[0];
+  document.getElementById('pcTermSelect').value = currentTerm;
+  document.getElementById('fArrivo').value = new Date().toISOString().split('T');
   renderGuestTable();
 
   function setBanner(msg, bg = '#e0f2fe', border = '#0284c7', color = '#0369a1') {
@@ -230,24 +244,51 @@
     b.style.color = color;
   }
 
+  function changeTerminal() {
+    currentTerm = document.getElementById('pcTermSelect').value;
+    localStorage.setItem('concord_pc_term', currentTerm);
+    lastMsgId = null;
+    startListening();
+    setBanner(`📡 Ascolto attivo su ${currentTerm.toUpperCase()} (hotel-concord-torino-mrz-${currentTerm}).`, '#e0f2fe', '#0284c7', '#0369a1');
+  }
+
+  function handleNtfyEvent(data) {
+    if (!data || !data.id || data.id === lastMsgId) return;
+    if (data.attachment && data.attachment.url) {
+      lastMsgId = data.id;
+      setBanner('📩 Nuova scansione ricevuta dal telefono! Lettura OCR in corso...', '#fef3c7', '#d97706', '#92400e');
+      loadIncomingImage(data.attachment.url);
+    }
+  }
+
   function startListening() {
-    const es = new EventSource(`https://ntfy.sh{NTFY_TOPIC}/sse`);
-    es.onopen = () => {
-      document.getElementById('connStatus').textContent = 'Connesso in tempo reale';
+    if (eventSource) eventSource.close();
+    const topic = 'hotel-concord-torino-mrz-' + currentTerm;
+    eventSource = new EventSource(`https://ntfy.sh{topic}/sse`);
+    eventSource.onopen = () => {
+      document.getElementById('connStatus').textContent = `Connesso (${currentTerm.toUpperCase()})`;
     };
-    es.onerror = () => {
-      document.getElementById('connStatus').textContent = 'Riconnessione in corso...';
+    eventSource.onerror = () => {
+      document.getElementById('connStatus').textContent = `Attivo Polling (${currentTerm.toUpperCase()})`;
     };
-    es.onmessage = (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        if (data.attachment && data.attachment.url) {
-          setBanner('📩 Nuova scansione ricevuta dal telefono! Caricamento e lettura OCR in corso...', '#fef3c7', '#d97706', '#92400e');
-          loadIncomingImage(data.attachment.url);
-        }
-      } catch (err) { console.error(err); }
+    eventSource.onmessage = (e) => {
+      try { handleNtfyEvent(JSON.parse(e.data)); } catch (err) {}
     };
   }
+
+  setInterval(async () => {
+    try {
+      const topic = 'hotel-concord-torino-mrz-' + currentTerm;
+      const res = await fetch(`https://ntfy.sh{topic}/json?poll=1&since=30s`);
+      if (res.ok) {
+        const text = await res.text();
+        text.trim().split('\n').forEach(line => {
+          if (line) handleNtfyEvent(JSON.parse(line));
+        });
+      }
+    } catch (err) {}
+  }, 2000);
+
   startListening();
 
   function loadIncomingImage(url) {
@@ -358,7 +399,7 @@
       } else {
         badge.textContent = '⚠️ MRZ parziale';
         badge.style.color = '#dc2626';
-        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o incolla/correggi nel box a sinistra.', '#fef3c7', '#d97706', '#92400e');
+        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box a sinistra.', '#fef3c7', '#d97706', '#92400e');
       }
     } catch (err) {
       console.error(err);
@@ -416,10 +457,10 @@
     if (lines.length < 2) return;
 
     // FORMATO TD1 (3 righe da 30 caratteri - CIE Italiana / ID Card Europea)
-    if (lines.length >= 3 && lines[0].length <= 34) {
-      const l1 = lines[0].padEnd(30, '<');
-      const l2 = lines[1].padEnd(30, '<');
-      const l3 = lines[2].padEnd(30, '<');
+    if (lines.length >= 3 && lines.length <= 34) {
+      const l1 = lines.padEnd(30, '<');
+      const l2 = lines.padEnd(30, '<');
+      const l3 = lines.padEnd(30, '<');
 
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
       const docNum = l1.slice(5, 14).replace(/</g, '');
@@ -430,8 +471,8 @@
       const nat = fixLetters(l2.slice(15, 18)).replace(/</g, '');
 
       const nameParts = l3.split('<<');
-      const cognome = fixLetters(nameParts[0] || '').replace(/</g, ' ').trim();
-      const nome = fixLetters(nameParts[1] || '').replace(/</g, ' ').trim();
+      const cognome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
+      const nome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
 
       document.getElementById('fTipoDoc').value = docType;
       fillField('fCognome', cognome, true);
@@ -455,8 +496,8 @@
 
     const nameRaw = l1.slice(5);
     const nameParts = nameRaw.split('<<');
-    const cognome = fixLetters(nameParts[0] || '').replace(/</g, ' ').trim();
-    const nome = fixLetters(nameParts[1] || '').replace(/</g, ' ').trim();
+    const cognome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
+    const nome = fixLetters(nameParts || '').replace(/</g, ' ').trim();
 
     const docNum = l2.slice(0, 9).replace(/</g, '');
     const nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
