@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
-   <script src="https://cloudflare.com"></script>
-  <script src="https://cloudflare.com"></script>
+  <script src="https://unpkg.com"></script>
+  <script src="https://unpkg.com"></script>
   <style>
     :root {
       --navy: #0f2537;
@@ -15,559 +15,564 @@
       --green: #15803d;
       --red: #dc2626;
     }
-    * { box-sizing: border-box; font-family: "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; padding: 16px; background: var(--bg); color: #0f172a; }
-
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #1e293b; display: flex; flex-direction: column; min-height: 100vh; }
     header {
-      background: var(--navy); color: #fff; padding: 14px 20px; border-radius: 10px;
-      display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;
+      background: var(--navy); color: #fff; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 3px solid var(--gold);
     }
-    header h1 { margin: 0; font-size: 18px; }
-    .conn-bar { display: flex; align-items: center; gap: 12px; }
-    select.term-sel {
-      background: var(--gold); color: #000; font-weight: 800; padding: 8px 14px;
-      border-radius: 8px; border: none; font-size: 14px; cursor: pointer;
+    header h1 { margin: 0; font-size: 18px; letter-spacing: 0.4px; }
+    .badge-live {
+      background: #16a34a; color: #fff; padding: 5px 12px; border-radius: 20px;
+      font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px;
     }
-    #connStatus {
-      padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 700;
-      background: #334155; color: #fff;
+    .dot { width: 8px; height: 8px; background: #fff; border-radius: 50%; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+    main {
+      display: grid; grid-template-columns: 440px 1fr; gap: 18px;
+      padding: 18px; max-width: 1560px; width: 100%; margin: 0 auto; flex: 1;
     }
-
-    #bgProcessBanner {
-      background: #e0f2fe; border-left: 5px solid #0284c7; color: #0c4a6e;
-      padding: 12px 16px; border-radius: 8px; margin-bottom: 16px;
-      font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center;
-    }
-
-    .layout { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
     .card {
-      background: var(--card); border-radius: 10px; padding: 18px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); display: flex; flex-direction: column;
     }
-    .card.highlight-card { border: 2px solid var(--gold); box-shadow: 0 4px 16px rgba(197,155,39,0.18); }
-    .card h2 { margin: 0 0 14px 0; font-size: 15px; color: var(--navy); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-
-    .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-    .field { display: flex; flex-direction: column; }
-    label { font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px; text-transform: uppercase; }
-    input[type="text"], input[type="date"], select.inp {
-      padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; font-weight: 600;
-      transition: background-color 0.3s, border-color 0.3s;
+    .card h2 {
+      margin: 0 0 12px 0; font-size: 15px; color: var(--navy);
+      border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center;
     }
-
-    .field-extracted { background-color: #dcfce7 !important; border-color: #16a34a !important; }
-    .field-missing { background-color: #fef9c3 !important; border-color: #eab308 !important; }
-
-    .img-container {
-      background: #0f172a; border-radius: 8px; min-height: 150px;
-      display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 8px;
+    .img-stage {
+      background: #0f172a; border-radius: 8px; height: 270px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+      position: relative; border: 1px solid #334155;
     }
-    canvas { max-width: 100%; max-height: 340px; }
-    .controls { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 8px; }
-    .controls input[type="range"] { flex: 1; }
-
-    textarea {
-      width: 100%; height: 64px; font-family: monospace; font-size: 12px;
-      padding: 6px; border-radius: 6px; border: 1px solid var(--border); text-transform: uppercase; background: #f8fafc;
-    }
-
+    canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
     .btn {
-      padding: 10px 14px; border: none; border-radius: 8px; font-weight: 700;
-      cursor: pointer; font-size: 13px;
+      border: none; border-radius: 6px; padding: 10px 14px; font-weight: 700; font-size: 13px;
+      cursor: pointer; transition: 0.15s;
     }
     .btn-navy { background: var(--navy); color: #fff; }
-    .btn-gold { background: var(--gold); color: #000; width: 100%; margin-top: 6px; }
-    .btn-green { background: var(--green); color: #fff; width: 100%; margin-top: 16px; font-size: 15px; padding: 13px; }
-    .btn-excel { background: #0f766e; color: #fff; font-size: 14px; padding: 11px 18px; }
-    .btn-red { background: #fee2e2; color: var(--red); padding: 4px 8px; font-size: 12px; }
-
-    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
-    th { text-align: left; background: #f8fafc; padding: 8px; border-bottom: 2px solid var(--border); color: var(--navy); }
-    td { padding: 8px; border-bottom: 1px solid #e2e8f0; }
+    .btn-gold { background: var(--gold); color: #0f2537; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn:hover { opacity: 0.9; }
+    .status-banner {
+      padding: 10px 12px; border-radius: 6px; font-size: 13px; font-weight: 600;
+      margin-bottom: 12px; background: #e0f2fe; color: #0369a1; border-left: 4px solid #0284c7;
+    }
+    .mrz-raw {
+      width: 100%; font-family: monospace; font-size: 12px; background: #f8fafc;
+      border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-top: 8px;
+      resize: vertical; min-height: 68px; color: #0f172a;
+    }
+    .form-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #475569; }
+    .field input, .field select {
+      padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 6px;
+      font-size: 13px; font-weight: 600; background: #fff;
+    }
+    .field input.auto-filled { border-color: #16a34a; background: #f0fdf4; }
+    .field input.check-needed { border-color: #d97706; background: #fffbeb; }
+    .table-wrap { margin-top: 16px; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { background: var(--navy); color: #fff; text-align: left; padding: 8px 10px; white-space: nowrap; }
+    td { padding: 7px 10px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    tr:nth-child(even) { background: #f8fafc; }
+    .toolbar-bottom {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0; flex-wrap: wrap; gap: 10px;
+    }
   </style>
 </head>
 <body>
+
 <header>
-  <div>
-    <h1>HOTEL CONCORD TORINO — CONSOLE RECEPTION</h1>
-    <small style="color:#cbd5e1;">Fase 2 — Elaborazione MRZ+OCR in Background &amp; Export protel Cloud PMS</small>
-  </div>
-  <div class="conn-bar">
-    <span id="connStatus">Connessione...</span>
-    <select id="pcTerm" class="term-sel" onchange="startListening()">
-      <option value="T1">TERMINALE 1</option>
-      <option value="T2">TERMINALE 2</option>
-    </select>
-  </div>
+  <h1>🏨 HOTEL CONCORD TORINO — Ricezione & Export protel PMS</h1>
+  <div class="badge-live"><span class="dot"></span> <span id="connStatus">In ascolto canale ntfy...</span></div>
 </header>
 
-<div id="bgProcessBanner">
-  <span id="bgStatusText">📡 In attesa dello scatto dal Samsung A16...</span>
-  <span style="font-size:12px; font-weight:normal;">Verde = Estratto da OCR | Giallo = Da verificare/completare</span>
-</div>
+<main>
+  <!-- COLONNA SINISTRA: IMMAGINE & CONTROLS -->
+  <div class="card">
+    <h2>
+      <span>1. Scansione Ricevuta dal Telefono</span>
+      <span id="ocrBadge" style="font-size:12px; color:#64748b;">In attesa</span>
+    </h2>
+    <div class="img-stage">
+      <canvas id="docCanvas"></canvas>
+    </div>
+    <div class="controls">
+      <button class="btn btn-navy" onclick="rotateImage(90)">↻ Ruota 90°</button>
+      <button class="btn btn-navy" onclick="toggleContrast()">◐ Contrasto OCR</button>
+      <button class="btn btn-navy" onclick="runBackgroundOCR()">🔍 Rileggi</button>
+      <button class="btn btn-red" onclick="clearDocumentImage()">🗑️ Cancella Foto</button>
+    </div>
+    <label style="font-size:11px; font-weight:700; color:#475569; margin-top:12px;">STRINGA MRZ RILEVATA (modificabile manualmente):</label>
+    <textarea id="mrzBox" class="mrz-raw" placeholder="Qui compariranno automaticamente le 2 o 3 righe <<< del documento..."></textarea>
+    <button class="btn btn-gold" style="margin-top:8px;" onclick="parseManualMRZ()">⚡ Rielabora MRZ dal Box sopra</button>
+  </div>
+  <!-- COLONNA DESTRA: MODULO PROTEL & LISTA -->
+  <div class="card">
+    <h2>
+      <span>2. Dati Anagrafici Ospite (Pronti per protel PMS)</span>
+      <span style="font-size:12px; color:#64748b;">Verde = Letto da MRZ | Giallo = Completare</span>
+    </h2>
 
-<div class="layout">
-  <div class="card highlight-card" id="mainFormCard">
-    <h2>Modulo Dati Ospite (Completa eventuali mancanze prima di confermare)</h2>
+    <div id="statusBanner" class="status-banner">
+      Pronto. Scatta la foto dal Samsung A16: apparirà qui automaticamente.
+    </div>
+
     <div class="form-grid">
+      <div class="field"><label>Cognome *</label><input id="fCognome" type="text"></div>
+      <div class="field"><label>Nome *</label><input id="fNome" type="text"></div>
       <div class="field">
-        <label>Cognome *</label>
-        <input type="text" id="lastName" oninput="clearHighlight(this)">
-      </div>
-      <div class="field">
-        <label>Nome *</label>
-        <input type="text" id="firstName" oninput="clearHighlight(this)">
-      </div>
-      <div class="field">
-        <label>Sesso</label>
-        <select id="gender" class="inp" onchange="clearHighlight(this)">
+        <label>Sesso *</label>
+        <select id="fSesso">
+          <option value="">--</option>
           <option value="M">M</option>
           <option value="F">F</option>
         </select>
       </div>
+
+      <div class="field"><label>Data di Nascita (GG/MM/AAAA) *</label><input id="fDataNascita" type="text" placeholder="es. 27/11/1999"></div>
+      <div class="field"><label>Comune / Stato Nascita</label><input id="fLuogoNascita" type="text" placeholder="es. TORINO (TO) o Stato"></div>
+      <div class="field"><label>Cittadinanza (ISO3) *</label><input id="fCittadinanza" type="text" placeholder="es. ITA"></div>
+
       <div class="field">
-        <label>Data di Nascita</label>
-        <input type="date" id="birthDate" onchange="clearHighlight(this)">
-      </div>
-      <div class="field">
-        <label>Nazionalità (ISO 3)</label>
-        <input type="text" id="nationality" maxlength="3" placeholder="ITA" oninput="clearHighlight(this)">
-      </div>
-      <div class="field">
-        <label>Paese Rilascio</label>
-        <input type="text" id="issuingCountry" maxlength="3" placeholder="ITA" oninput="clearHighlight(this)">
-      </div>
-            <div class="field">
-        <label>Tipo Documento</label>
-        <select id="docType" class="inp" onchange="clearHighlight(this)">
-          <option value="Carta d'Identità Elettronica">Carta d'Identità Elettronica</option>
-          <option value="Carta d'Identità">Carta d'Identità</option>
-          <option value="Tessera Parlamentare">Tessera Parlamentare</option>
-          <option value="Passaporto Diplomatico">Passaporto Diplomatico</option>
-          <option value="Passaporto">Passaporto</option>
-          <option value="Patente Auto">Patente Auto</option>
-          <option value="Permesso di Soggiorno">Permesso di Soggiorno</option>
+        <label>Tipo Documento *</label>
+        <select id="fTipoDoc">
+          <option value="IDENT">Carta d'Identità (IDENT)</option>
+          <option value="PASSP">Passaporto (PASSP)</option>
+          <option value="PATEN">Patente (PATEN)</option>
         </select>
       </div>
+      <div class="field"><label>Numero Documento *</label><input id="fNumDoc" type="text"></div>
+      <div class="field"><label>Scadenza Documento</label><input id="fScadenzaDoc" type="text" placeholder="GG/MM/AAAA"></div>
+
+      <div class="field"><label>Luogo Rilascio Doc.</label><input id="fRilascioDoc" type="text" placeholder="es. COMUNE DI TORINO"></div>
+      <div class="field"><label>Indirizzo / Residenza</label><input id="fResidenza" type="text" placeholder="Via, CAP, Città"></div>
       <div class="field">
-        <label>Numero Documento *</label>
-        <input type="text" id="docNumber" oninput="clearHighlight(this)">
+        <label>Tipo Alloggiato (Alloggiati Web)</label>
+        <select id="fTipoOspite">
+          <option value="16">16 - Ospite Singolo</option>
+          <option value="17">17 - Capofamiglia</option>
+          <option value="18">18 - Capogruppo</option>
+          <option value="19">19 - Familiare</option>
+          <option value="20">20 - Membro Gruppo</option>
+        </select>
       </div>
-      <div class="field">
-        <label>Scadenza Documento</label>
-        <input type="date" id="expiryDate" onchange="clearHighlight(this)">
-      </div>
-      <div class="field">
-        <label>Numero Camera</label>
-        <input type="text" id="roomNumber" placeholder="Es. 204">
-      </div>
-      <div class="field">
-        <label>Data Arrivo</label>
-        <input type="date" id="arrivalDate">
-      </div>
-      <div class="field">
-        <label>Data Partenza</label>
-        <input type="date" id="departureDate">
-      </div>
+
+      <div class="field"><label>Camera protel</label><input id="fCamera" type="text" placeholder="es. 204"></div>
+      <div class="field"><label>Data Arrivo</label><input id="fArrivo" type="date"></div>
+      <div class="field"><label>Notti</label><input id="fNotti" type="number" value="1" min="1"></div>
     </div>
 
-    <button class="btn btn-green" onclick="addGuestToTable()">✅ CONFERMA OSPITE E AGGIUNGI ALLA LISTA (<span id="lblTerm">T1</span>)</button>
+    <div style="margin-top:14px; display:flex; gap:10px;">
+      <button class="btn btn-green" style="flex:1; font-size:14px;" onclick="addGuestToTable()">✅ CONFERMA OSPITE IN LISTA (E DISTRUGGI FOTO)</button>
+      <button class="btn btn-navy" onclick="resetForm()">Pulisci Campi</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Camera</th>
+            <th>Tipo</th>
+            <th>Cognome</th>
+            <th>Nome</th>
+            <th>Sesso</th>
+            <th>Nascita</th>
+            <th>Cittad.</th>
+            <th>Doc.</th>
+            <th>Numero Doc.</th>
+            <th>Scadenza</th>
+            <th>Arrivo</th>
+            <th>Notti</th>
+            <th>Azioni</th>
+          </tr>
+        </thead>
+        <tbody id="guestTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="toolbar-bottom">
+      <div style="font-size:13px; font-weight:700; color:var(--navy);">
+        Ospiti in elenco: <span id="guestCount">0</span>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-green" onclick="exportExcelForProtel()">📥 ESPORTA EXCEL PER PROTEL (.xlsx)</button>
+        <button class="btn btn-red" onclick="clearAllGuests()">🗑️ Svuota Lista Turno</button>
+      </div>
+    </div>
   </div>
-
-  <div class="card">
-    <h2>Supporto Visivo &amp; MRZ Background</h2>
-    <div class="img-container">
-      <canvas id="docCanvas"></canvas>
-    </div>
-
-    <div class="controls">
-      <span>Contrasto:</span>
-      <input type="range" id="contrastSlider" min="70" max="200" value="125" onchange="applyContrast()">
-      <button class="btn btn-navy" onclick="runBackgroundOCR()">Rileggi</button>
-    </div>
-
-    <label>Stringa MRZ rilevata:</label>
-    <textarea id="mrzBox" placeholder="Elaborazione automatica..."></textarea>
-    <button class="btn btn-gold" onclick="parseMRZText()">⚡ Riestrai da Stringa MRZ</button>
-  </div>
-</div>
-
-<div class="card" style="margin-top:16px;">
-  <div style="display:flex; justify-content:space-between; align-items:center;">
-    <h2 style="border:none; margin:0;">Ospiti Pronti per Importazione protel (<span id="guestCount">0</span>)</h2>
-    <div style="display:flex; gap:10px;">
-      <button class="btn btn-red" onclick="clearTable()">🗑️ Svuota Lista</button>
-      <button class="btn btn-excel" onclick="exportProtelExcel()">📥 SCARICA EXCEL ROOMING LIST (PROTEL)</button>
-    </div>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th>Camera</th>
-        <th>Cognome</th>
-        <th>Nome</th>
-        <th>Sesso</th>
-        <th>Nascita</th>
-        <th>Naz.</th>
-        <th>Tipo Doc.</th>
-        <th>N. Documento</th>
-        <th>Scadenza</th>
-        <th>Arrivo</th>
-        <th>Partenza</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody id="tableBody"></tbody>
-  </table>
-</div>
+</main>
 <script>
-  const termSel = document.getElementById('pcTerm');
-  termSel.value = localStorage.getItem('concord_pc_term') || 'T1';
-  let pollTimer = null;
-  let lastMsgId = null;
+  const NTFY_TOPIC = 'concord_doc_9921_torino';
   let currentImg = null;
-  const ocrFieldIds = ['lastName', 'firstName', 'gender', 'birthDate', 'nationality', 'issuingCountry', 'docType', 'docNumber', 'expiryDate'];
+  let currentRotation = 0;
+  let highContrast = true;
+  let guests = JSON.parse(localStorage.getItem('concord_guests_v1') || '[]');
 
-  function getStoreKey() {
-    return 'concord_guests_' + termSel.value;
-  }
+  document.getElementById('fArrivo').value = new Date().toISOString().split('T')[0];
+  renderGuestTable();
 
-  function setBanner(text, bg, border, color) {
-    const b = document.getElementById('bgProcessBanner');
-    document.getElementById('bgStatusText').textContent = text;
+  function setBanner(msg, bg = '#e0f2fe', border = '#0284c7', color = '#0369a1') {
+    const b = document.getElementById('statusBanner');
+    b.textContent = msg;
     b.style.background = bg;
     b.style.borderLeftColor = border;
     b.style.color = color;
   }
 
-  function clearHighlight(el) {
-    el.classList.remove('field-extracted', 'field-missing');
-  }
-
-  function resetFormHighlights() {
-    ocrFieldIds.forEach(id => clearHighlight(document.getElementById(id)));
-  }
-
-  function highlightFields() {
-    let missingCount = 0;
-    ocrFieldIds.forEach(id => {
-      const el = document.getElementById(id);
-      if (el.value && el.value.trim() !== '') {
-        el.classList.add('field-extracted');
-        el.classList.remove('field-missing');
-      } else {
-        el.classList.add('field-missing');
-        el.classList.remove('field-extracted');
-        missingCount++;
-      }
-    });
-    return missingCount;
-  }
-
-  // ASCOLTO ANTI-FIREWALL (CONTROLLA NUOVE FOTO OGNI 2 SECONDI)
   function startListening() {
-    if (pollTimer) clearInterval(pollTimer);
-    lastMsgId = null;
-    const term = termSel.value;
-    localStorage.setItem('concord_pc_term', term);
-    document.getElementById('lblTerm').textContent = term;
-    renderTable();
-
-    const topic = 'hotel-concord-torino-mrz-' + term.toLowerCase();
-    const statusEl = document.getElementById('connStatus');
-    statusEl.textContent = 'Connessione...';
-    statusEl.style.background = '#b45309';
-
-    const checkMessages = async () => {
-      try {
-        const res = await fetch('https://ntfy.sh/' + topic + '/json?poll=1&since=20s', { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-
-        statusEl.textContent = '🟢 PRONTO — In ascolto da Samsung (' + term + ')';
-        statusEl.style.background = '#15803d';
-
-        const text = await res.text();
-        if (!text.trim()) return;
-
-        const lines = text.trim().split('\n');
-        for (const line of lines) {
-          const payload = JSON.parse(line);
-          if (payload.event === 'message' && payload.id !== lastMsgId) {
-            // Ignora eventuali foto vecchie al primo avvio
-            if (lastMsgId === null && (Date.now() / 1000 - payload.time) > 10) {
-              lastMsgId = payload.id;
-              continue;
-            }
-            lastMsgId = payload.id;
-            if (payload.attachment && payload.attachment.url) {
-              setBanner('⏳ Foto ricevuta dal Samsung! Elaborazione alto contrasto + OCR in corso...', '#fef9c3', '#eab308', '#854d0e');
-              processIncomingInBackground(payload.attachment.url);
-            }
-          }
-        }
-      } catch (e) {
-        statusEl.textContent = '🟠 Controllo rete...';
-        statusEl.style.background = '#b45309';
-      }
+    const es = new EventSource(`https://ntfy.sh{NTFY_TOPIC}/sse`);
+    es.onopen = () => {
+      document.getElementById('connStatus').textContent = 'Connesso in tempo reale';
     };
-
-    checkMessages();
-    pollTimer = setInterval(checkMessages, 5000);
+    es.onerror = () => {
+      document.getElementById('connStatus').textContent = 'Riconnessione in corso...';
+    };
+    es.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (data.attachment && data.attachment.url) {
+          setBanner('📩 Nuova scansione ricevuta dal telefono! Caricamento e lettura OCR in corso...', '#fef3c7', '#d97706', '#92400e');
+          loadIncomingImage(data.attachment.url);
+        }
+      } catch (err) { console.error(err); }
+    };
   }
+  startListening();
 
-  function processIncomingInBackground(imgUrl) {
+  function loadIncomingImage(url) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       currentImg = img;
-      applyContrast();
+      currentRotation = 0;
+      renderCanvas();
       runBackgroundOCR();
     };
     img.onerror = () => {
-      setBanner('⚠️ Errore nel caricamento dell\'immagine ricevuta.', '#fee2e2', '#dc2626', '#991b1b');
+      setBanner('❌ Errore nel download immagine dal canale temporaneo.', '#fee2e2', '#dc2626', '#991b1b');
     };
-    img.src = imgUrl;
+    img.src = url + '?t=' + Date.now();
   }
 
-      function applyContrast() {
+  function renderCanvas() {
     if (!currentImg) return;
     const canvas = document.getElementById('docCanvas');
-    const ctx = canvas.getContext('2d');
-    const sliderVal = parseInt(document.getElementById('contrastSlider').value, 10);
-    const contrast = (sliderVal - 100) * 1.4;
-    const factor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const w = currentImg.naturalWidth;
+    const h = currentImg.naturalHeight;
 
-    canvas.width = currentImg.width;
-    canvas.height = currentImg.height;
-    ctx.drawImage(currentImg, 0, 0);
+    if (currentRotation % 180 !== 0) {
+      canvas.width = h;
+      canvas.height = w;
+    } else {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((currentRotation * Math.PI) / 180);
+    ctx.drawImage(currentImg, -w / 2, -h / 2);
+    ctx.restore();
+
+    if (highContrast) applyContrast(canvas, ctx);
+  }
+
+  function applyContrast(canvas, ctx) {
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const d = imgData.data;
-
+    const factor = 1.45;
     for (let i = 0; i < d.length; i += 4) {
-      let gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      gray = factor * (gray - 128) + 128;
-      gray = Math.max(0, Math.min(255, gray));
-      d[i] = d[i + 1] = d[i + 2] = gray;
+      const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      let val = (gray - 128) * factor + 128;
+      val = Math.max(0, Math.min(255, val));
+      d[i] = d[i + 1] = d[i + 2] = val;
     }
     ctx.putImageData(imgData, 0, 0);
   }
 
-   async function runBackgroundOCR() {
+  function rotateImage(deg) {
+    if (!currentImg) return;
+    currentRotation = (currentRotation + deg) % 360;
+    renderCanvas();
+    runBackgroundOCR();
+  }
+
+  function toggleContrast() {
+    if (!currentImg) return;
+    highContrast = !highContrast;
+    renderCanvas();
+    runBackgroundOCR();
+  }
+
+  function clearDocumentImage() {
+    currentImg = null;
     const canvas = document.getElementById('docCanvas');
-    if (!canvas.width) return;
-    setBanner('🔍 Analisi immagine completa e lettura MRZ in corso...', '#fef9c3', '#eab308', '#854d0e');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    const mrzBox = document.getElementById('mrzBox');
+    if (mrzBox) mrzBox.value = '';
+    document.getElementById('ocrBadge').textContent = 'Memoria pulita';
+    setBanner('🧹 Foto e stringa MRZ cancellate definitivamente dalla memoria del PC.', '#e0f2fe', '#0284c7', '#0c4a6e');
+  }
+
+  async function runBackgroundOCR() {
+    const canvas = document.getElementById('docCanvas');
+    if (!canvas || canvas.width === 0) return;
+
+    const badge = document.getElementById('ocrBadge');
+    badge.textContent = '⏳ Lettura OCR...';
+    badge.style.color = '#d97706';
+
     try {
-      // 1. Ingrandisce 1.5x l'intera immagine per rendere nitidi i caratteri piccoli
-      const mrzCanvas = document.createElement('canvas');
-      const scale = 1.5;
-      mrzCanvas.width = Math.floor(canvas.width * scale);
-      mrzCanvas.height = Math.floor(canvas.height * scale);
-
-      const mCtx = mrzCanvas.getContext('2d');
-      mCtx.drawImage(canvas, 0, 0, mrzCanvas.width, mrzCanvas.height);
-
-      // 2. Bianco e nero puro ad alto contrasto
-      const imgData = mCtx.getImageData(0, 0, mrzCanvas.width, mrzCanvas.height);
-      const d = imgData.data;
-      let sum = 0;
-      for (let i = 0; i < d.length; i += 4) sum += d[i];
-      const threshold = (sum / (d.length / 4)) * 0.85;
-      for (let i = 0; i < d.length; i += 4) {
-        const v = d[i] < threshold ? 0 : 255;
-        d[i] = d[i + 1] = d[i + 2] = v;
-      }
-      mCtx.putImageData(imgData, 0, 0);
-
-      // 3. Tesseract con PSM.SPARSE_TEXT: trova le righe <<< ovunque siano nella foto!
-      const worker = await Tesseract.createWorker('eng');
-      await worker.setParameters({
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-        tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT
+      const result = await Tesseract.recognize(canvas, 'eng', {
+        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<'
       });
-      const { data: { text } } = await worker.recognize(mrzCanvas);
-      await worker.terminate();
+      const rawText = result.data.text || '';
+      const lines = rawText
+        .split('\n')
+        .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
+        .filter(l => l.length >= 25 && l.includes('<'));
 
-      document.getElementById('mrzBox').value = text.trim();
-      parseMRZText();
-    } catch (e) {
-      console.error(e);
-      highlightFields();
-      setBanner('⚠️ OCR non riuscito: compila manualmente i campi evidenziati in giallo.', '#fee2e2', '#dc2626', '#991b1b');
+      document.getElementById('mrzBox').value = lines.join('\n');
+
+      if (lines.length >= 2) {
+        parseMRZLines(lines);
+        badge.textContent = '✅ MRZ Letta';
+        badge.style.color = '#16a34a';
+      } else {
+        badge.textContent = '⚠️ MRZ parziale';
+        badge.style.color = '#dc2626';
+        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o incolla/correggi nel box a sinistra.', '#fef3c7', '#d97706', '#92400e');
+      }
+    } catch (err) {
+      console.error(err);
+      badge.textContent = '❌ Errore OCR';
+      setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
+    }
+  }
+  function parseManualMRZ() {
+    const lines = document.getElementById('mrzBox').value
+      .split('\n')
+      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
+      .filter(l => l.length >= 25);
+    parseMRZLines(lines);
+  }
+
+  function fixDigits(str) {
+    return str.replace(/O/g, '0').replace(/Q/g, '0').replace(/D/g, '0')
+              .replace(/I/g, '1').replace(/L/g, '1')
+              .replace(/Z/g, '2').replace(/S/g, '5').replace(/B/g, '8');
+  }
+
+  function fixLetters(str) {
+    return str.replace(/0/g, 'O').replace(/1/g, 'I').replace(/2/g, 'Z')
+              .replace(/5/g, 'S').replace(/8/g, 'B');
+  }
+
+  function parseMRZDate(yymmdd, isExpiry = false) {
+    const clean = fixDigits(yymmdd);
+    if (!/^\d{6}$/.test(clean)) return '';
+    const yy = parseInt(clean.slice(0, 2), 10);
+    const mm = clean.slice(2, 4);
+    const dd = clean.slice(4, 6);
+    const currYY = new Date().getFullYear() % 100;
+    let yyyy;
+    if (isExpiry) {
+      yyyy = (yy <= currYY + 25) ? (2000 + yy) : (1900 + yy);
+    } else {
+      yyyy = (yy > currYY) ? (1900 + yy) : (2000 + yy);
+    }
+    return `${dd}/${mm}/${yyyy}`;
+  }
+
+  function fillField(id, val, isAuto = true) {
+    const el = document.getElementById(id);
+    el.value = val || '';
+    el.classList.remove('auto-filled', 'check-needed');
+    if (val) {
+      el.classList.add(isAuto ? 'auto-filled' : 'check-needed');
+    } else {
+      el.classList.add('check-needed');
     }
   }
 
-  function cleanDigits(str) {
-    return str.replace(/O/g, '0').replace(/Q/g, '0').replace(/D/g, '0')
-              .replace(/I/g, '1').replace(/L/g, '1').replace(/Z/g, '2')
-              .replace(/S/g, '5').replace(/B/g, '8');
-  }
+  function parseMRZLines(lines) {
+    if (lines.length < 2) return;
 
-  function cleanLetters(str) {
-    return str.replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S').replace(/8/g, 'B');
-  }
+    // FORMATO TD1 (3 righe da 30 caratteri - CIE Italiana / ID Card Europea)
+    if (lines.length >= 3 && lines[0].length <= 34) {
+      const l1 = lines[0].padEnd(30, '<');
+      const l2 = lines[1].padEnd(30, '<');
+      const l3 = lines[2].padEnd(30, '<');
 
-  function parseMRZText() {
-    const raw = document.getElementById('mrzBox').value.toUpperCase();
-    const lines = raw.split(/\r?\n/)
-      .map(l => l.replace(/\s+/g, '').replace(/[^A-Z0-9<]/g, ''))
-      .filter(l => l.length >= 22 && (l.includes('<') || /^[CIP][A-Z0-9]{25,44}$/.test(l)));
+      const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
+      const docNum = l1.slice(5, 14).replace(/</g, '');
+      const birthDate = parseMRZDate(l2.slice(0, 6), false);
+      const sexRaw = fixLetters(l2.slice(7, 8));
+      const sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
+      const expDate = parseMRZDate(l2.slice(8, 14), true);
+      const nat = fixLetters(l2.slice(15, 18)).replace(/</g, '');
 
-    if (lines.length < 2) {
-      highlightFields();
-      setBanner('⚠️ Lettura parziale: sposta il cursore Contrasto e premi "Rileggi", oppure compila i campi gialli.', '#fef9c3', '#eab308', '#854d0e');
-      document.getElementById('lastName').focus();
+      const nameParts = l3.split('<<');
+      const cognome = fixLetters(nameParts[0] || '').replace(/</g, ' ').trim();
+      const nome = fixLetters(nameParts[1] || '').replace(/</g, ' ').trim();
+
+      document.getElementById('fTipoDoc').value = docType;
+      fillField('fCognome', cognome, true);
+      fillField('fNome', nome, true);
+      document.getElementById('fSesso').value = sex;
+      fillField('fDataNascita', birthDate, true);
+      fillField('fCittadinanza', nat, true);
+      fillField('fNumDoc', docNum, true);
+      fillField('fScadenzaDoc', expDate, true);
+      fillField('fLuogoNascita', '', false);
+      fillField('fRilascioDoc', '', false);
+      fillField('fResidenza', '', false);
+
+      setBanner('✅ CIE / Carta d\'Identità letta con successo! Verifica i campi verdi e completa quelli gialli.', '#dcfce7', '#16a34a', '#166534');
       return;
     }
 
-    const last = lines[lines.length - 1];
-    // PASSAPORTO (2 righe da ~44 caratteri)
-    if (lines.length === 2 || last.length >= 36) {
-      const l1 = lines[lines.length - 2].padEnd(44, '<');
-      const l2 = last.padEnd(44, '<');
-      document.getElementById('docType').value = 'Passaporto';
-      document.getElementById('issuingCountry').value = cleanLetters(l1.substring(2, 5).replace(/</g, ''));
-      const names = l1.substring(5).split('<<');
-      document.getElementById('lastName').value = cleanLetters((names[0] || '').replace(/</g, ' ')).trim();
-      document.getElementById('firstName').value = cleanLetters((names[1] || '').replace(/</g, ' ')).trim();
-      document.getElementById('docNumber').value = l2.substring(0, 9).replace(/</g, '');
-      document.getElementById('nationality').value = cleanLetters(l2.substring(10, 13).replace(/</g, ''));
-      document.getElementById('birthDate').value = fmtDate(cleanDigits(l2.substring(13, 19)), true);
-      document.getElementById('gender').value = l2.substring(20, 21) === 'F' ? 'F' : 'M';
-      document.getElementById('expiryDate').value = fmtDate(cleanDigits(l2.substring(21, 27)), false);
-    } 
-    // CARTA D'IDENTITÀ ELETTRONICA / TD1 (3 righe da ~30 caratteri)
-    else if (lines.length >= 3) {
-      const l1 = lines[lines.length - 3].padEnd(30, '<');
-      const l2 = lines[lines.length - 2].padEnd(30, '<');
-      const l3 = last.padEnd(30, '<');
-      document.getElementById('docType').value = "Carta d'Identità Elettronica";
-      document.getElementById('issuingCountry').value = cleanLetters(l1.substring(2, 5).replace(/</g, ''));
-      document.getElementById('docNumber').value = l1.substring(5, 14).replace(/</g, '');
-      document.getElementById('birthDate').value = fmtDate(cleanDigits(l2.substring(0, 6)), true);
-      document.getElementById('gender').value = l2.substring(7, 8) === 'F' ? 'F' : 'M';
-      document.getElementById('expiryDate').value = fmtDate(cleanDigits(l2.substring(8, 14)), false);
-      document.getElementById('nationality').value = cleanLetters(l2.substring(15, 18).replace(/</g, ''));
-      const names = l3.split('<<');
-      document.getElementById('lastName').value = cleanLetters((names[0] || '').replace(/</g, ' ')).trim();
-      document.getElementById('firstName').value = cleanLetters((names[1] || '').replace(/</g, ' ')).trim();
-    }
+    // FORMATO TD3 (2 righe da 44 caratteri - Passaporto)
+    const l1 = lines[lines.length - 2].padEnd(44, '<');
+    const l2 = lines[lines.length - 1].padEnd(44, '<');
 
-    const missing = highlightFields();
-    if (missing === 0) {
-      setBanner('✅ Dati estratti al 100%! Verifica rapida e premi Conferma Ospite.', '#dcfce7', '#16a34a', '#14532d');
-    } else {
-      setBanner(`⚠️ Estratti i dati principali (${missing} campi in giallo da completare manualmente).`, '#fef9c3', '#eab308', '#854d0e');
-    }
-    document.getElementById('roomNumber').focus();
+    const nameRaw = l1.slice(5);
+    const nameParts = nameRaw.split('<<');
+    const cognome = fixLetters(nameParts[0] || '').replace(/</g, ' ').trim();
+    const nome = fixLetters(nameParts[1] || '').replace(/</g, ' ').trim();
+
+    const docNum = l2.slice(0, 9).replace(/</g, '');
+    const nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
+    const birthDate = parseMRZDate(l2.slice(13, 19), false);
+    const sexRaw = fixLetters(l2.slice(20, 21));
+    const sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
+    const expDate = parseMRZDate(l2.slice(21, 27), true);
+
+    document.getElementById('fTipoDoc').value = 'PASSP';
+    fillField('fCognome', cognome, true);
+    fillField('fNome', nome, true);
+    document.getElementById('fSesso').value = sex;
+    fillField('fDataNascita', birthDate, true);
+    fillField('fCittadinanza', nat, true);
+    fillField('fNumDoc', docNum, true);
+    fillField('fScadenzaDoc', expDate, true);
+    fillField('fLuogoNascita', '', false);
+    fillField('fRilascioDoc', '', false);
+    fillField('fResidenza', '', false);
+
+    setBanner('✅ Passaporto letto con successo! Verifica i campi verdi e completa quelli gialli.', '#dcfce7', '#16a34a', '#166534');
   }
-
-  function fmtDate(yymmdd, isBirth) {
-    if (!/^\d{6}$/.test(yymmdd)) return '';
-    const yy = parseInt(yymmdd.substring(0, 2), 10);
-    const curYY = new Date().getFullYear() % 100;
-    const century = isBirth ? (yy > curYY ? '19' : '20') : '20';
-    return `${century}${yymmdd.substring(0, 2)}-${yymmdd.substring(2, 4)}-${yymmdd.substring(4, 6)}`;
-  }
-
-  function getGuests() { return JSON.parse(localStorage.getItem(getStoreKey()) || '[]'); }
-  function setGuests(arr) { localStorage.setItem(getStoreKey(), JSON.stringify(arr)); renderTable(); }
 
   function addGuestToTable() {
-    const lastName = document.getElementById('lastName').value.trim().toUpperCase();
-    const firstName = document.getElementById('firstName').value.trim().toUpperCase();
-    if (!lastName || !firstName) {
-      alert('Inserisci almeno Cognome e Nome.');
+    const cognome = document.getElementById('fCognome').value.trim().toUpperCase();
+    const nome = document.getElementById('fNome').value.trim().toUpperCase();
+    if (!cognome || !nome) {
+      alert('Inserisci almeno Cognome e Nome prima di confermare.');
       return;
     }
-    const g = {
-      Room: document.getElementById('roomNumber').value.trim(),
-      LastName: lastName,
-      FirstName: firstName,
-      Gender: document.getElementById('gender').value,
-      DateOfBirth: document.getElementById('birthDate').value,
-      Nationality: document.getElementById('nationality').value.trim().toUpperCase(),
-      IssuingCountry: document.getElementById('issuingCountry').value.trim().toUpperCase(),
-      DocType: document.getElementById('docType').value,
-      DocNumber: document.getElementById('docNumber').value.trim().toUpperCase(),
-      DocExpiry: document.getElementById('expiryDate').value,
-      Arrival: document.getElementById('arrivalDate').value,
-      Departure: document.getElementById('departureDate').value,
-      Terminal: termSel.value
+
+    const guest = {
+      Camera: document.getElementById('fCamera').value.trim(),
+      TipoOspite: document.getElementById('fTipoOspite').value,
+      Cognome: cognome,
+      Nome: nome,
+      Sesso: document.getElementById('fSesso').value,
+      DataNascita: document.getElementById('fDataNascita').value.trim(),
+      LuogoNascita: document.getElementById('fLuogoNascita').value.trim().toUpperCase(),
+      Cittadinanza: document.getElementById('fCittadinanza').value.trim().toUpperCase(),
+      TipoDocumento: document.getElementById('fTipoDoc').value,
+      NumeroDocumento: document.getElementById('fNumDoc').value.trim().toUpperCase(),
+      ScadenzaDocumento: document.getElementById('fScadenzaDoc').value.trim(),
+      LuogoRilascio: document.getElementById('fRilascioDoc').value.trim().toUpperCase(),
+      Residenza: document.getElementById('fResidenza').value.trim().toUpperCase(),
+      DataArrivo: document.getElementById('fArrivo').value,
+      Notti: document.getElementById('fNotti').value
     };
-    const list = getGuests();
-    list.push(g);
-    setGuests(list);
-    ['lastName', 'firstName', 'docNumber', 'birthDate', 'nationality', 'issuingCountry', 'expiryDate', 'mrzBox'].forEach(id => {
-      document.getElementById(id).value = '';
-    });
-    resetFormHighlights();
-    setBanner('✅ Ospite confermato in lista! In attesa dello scatto successivo dal Samsung A16...', '#e0f2fe', '#0284c7', '#0c4a6e');
+
+    guests.push(guest);
+    localStorage.setItem('concord_guests_v1', JSON.stringify(guests));
+    renderGuestTable();
+    resetForm();
+    clearDocumentImage();
+    setBanner('✅ Ospite confermato in lista e foto distrutta dalla memoria! Pronto per il prossimo ospite.', '#e0f2fe', '#0284c7', '#0c4a6e');
   }
 
-  function delRow(i) {
-    const list = getGuests();
-    list.splice(i, 1);
-    setGuests(list);
+  function resetForm() {
+    ['fCognome','fNome','fDataNascita','fLuogoNascita','fCittadinanza','fNumDoc','fScadenzaDoc','fRilascioDoc','fResidenza','fCamera']
+      .forEach(id => {
+        const el = document.getElementById(id);
+        el.value = '';
+        el.classList.remove('auto-filled', 'check-needed');
+      });
+    document.getElementById('fSesso').value = '';
+    document.getElementById('fNotti').value = '1';
   }
 
-  function clearTable() {
-    if (confirm('Svuotare tutta la lista di ' + termSel.value + '?')) setGuests([]);
+  function removeGuest(idx) {
+    guests.splice(idx, 1);
+    localStorage.setItem('concord_guests_v1', JSON.stringify(guests));
+    renderGuestTable();
   }
 
-  function renderTable() {
-    const list = getGuests();
-    document.getElementById('guestCount').textContent = list.length;
-    const tb = document.getElementById('tableBody');
-    tb.innerHTML = '';
-    list.forEach((g, i) => {
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td>${g.Room || '-'}</td>
-        <td><strong>${g.LastName}</strong></td>
-        <td>${g.FirstName}</td>
-        <td>${g.Gender}</td>
-        <td>${g.DateOfBirth}</td>
-        <td>${g.Nationality}</td>
-        <td>${g.DocType}</td>
-        <td>${g.DocNumber}</td>
-        <td>${g.DocExpiry}</td>
-        <td>${g.Arrival}</td>
-        <td>${g.Departure}</td>
-        <td><button class="btn btn-red" onclick="delRow(${i})">Elimina</button></td>
-      `;
-      tb.appendChild(tr);
-    });
+  function clearAllGuests() {
+    if (!confirm('Vuoi cancellare tutti gli ospiti dalla lista di questo turno?')) return;
+    guests = [];
+    localStorage.removeItem('concord_guests_v1');
+    renderGuestTable();
+    clearDocumentImage();
   }
 
-  function exportProtelExcel() {
-    const list = getGuests();
-    if (!list.length) {
-      alert('La lista è vuota.');
+  function renderGuestTable() {
+    const tbody = document.getElementById('guestTableBody');
+    document.getElementById('guestCount').textContent = guests.length;
+    tbody.innerHTML = guests.map((g, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><strong>${g.Camera || '-'}</strong></td>
+        <td>${g.TipoOspite}</td>
+        <td><strong>${g.Cognome}</strong></td>
+        <td>${g.Nome}</td>
+        <td>${g.Sesso}</td>
+        <td>${g.DataNascita}</td>
+        <td>${g.Cittadinanza}</td>
+        <td>${g.TipoDocumento}</td>
+        <td>${g.NumeroDocumento}</td>
+        <td>${g.ScadenzaDocumento}</td>
+        <td>${g.DataArrivo}</td>
+        <td>${g.Notti}</td>
+        <td><button class="btn btn-red" style="padding:3px 8px; font-size:11px;" onclick="removeGuest(${i})">✕</button></td>
+      </tr>
+    `).join('');
+  }
+
+  function exportExcelForProtel() {
+    if (guests.length === 0) {
+      alert('La lista ospiti è vuota.');
       return;
     }
-    const rows = list.map(g => ({
-      'Room': g.Room,
-      'Last Name': g.LastName,
-      'First Name': g.FirstName,
-      'Gender': g.Gender,
-      'Date of Birth': g.DateOfBirth,
-      'Nationality': g.Nationality,
-      'ID Type': g.DocType,
-      'ID Number': g.DocNumber,
-      'Issuing Country': g.IssuingCountry,
-      'ID Expiry': g.DocExpiry,
-      'Arrival': g.Arrival,
-      'Departure': g.Departure,
-      'Terminal': g.Terminal
-    }));
-    const ws = XLSX.utils.json_to_sheet(rows);
+    const ws = XLSX.utils.json_to_sheet(guests);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'RoomingList');
-    const dateStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `HotelConcord_protel_${termSel.value}_${dateStr}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Ospiti_protel');
+    const today = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `Import_Ospiti_protel_${today}.xlsx`);
   }
-
-  startListening();
 </script>
 </body>
 </html>
