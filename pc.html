@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
-    <script src="tesseract.min.js"></script>
-  <script src="xlsx.full.min.js"></script> 
+  <script src="tesseract.min.js"></script>
+  <script src="xlsx.full.min.js"></script>
   <style>
     :root {
       --navy: #0f2537;
@@ -47,15 +47,21 @@
       border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;
       display: flex; justify-content: space-between; align-items: center;
     }
+    .side-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+    .side-tab {
+      flex: 1; padding: 6px; border-radius: 6px; border: 1.5px solid var(--border);
+      background: #f8fafc; font-size: 12px; font-weight: 700; color: #475569; cursor: pointer;
+    }
+    .side-tab.active { background: var(--navy); color: #fff; border-color: var(--navy); }
     .img-stage {
-      background: #0f172a; border-radius: 8px; height: 270px;
+      background: #0f172a; border-radius: 8px; height: 260px;
       display: flex; align-items: center; justify-content: center; overflow: hidden;
       position: relative; border: 1px solid #334155;
     }
     canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
-    .controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .controls { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
     .btn {
-      border: none; border-radius: 6px; padding: 10px 14px; font-weight: 700; font-size: 13px;
+      border: none; border-radius: 6px; padding: 9px 12px; font-weight: 700; font-size: 12px;
       cursor: pointer; transition: 0.15s;
     }
     .btn-navy { background: var(--navy); color: #fff; }
@@ -70,7 +76,7 @@
     .mrz-raw {
       width: 100%; font-family: monospace; font-size: 12px; background: #f8fafc;
       border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-top: 8px;
-      resize: vertical; min-height: 68px; color: #0f172a;
+      resize: vertical; min-height: 66px; color: #0f172a;
     }
     .form-grid {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
@@ -83,6 +89,8 @@
     }
     .field input.auto-filled { border-color: #16a34a; background: #f0fdf4; }
     .field input.check-needed { border-color: #d97706; background: #fffbeb; }
+    .field.highlight-release label { color: #b45309; }
+    .field.highlight-release input { border-width: 2px; }
     .table-wrap { margin-top: 16px; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th { background: var(--navy); color: #fff; text-align: left; padding: 8px 10px; white-space: nowrap; }
@@ -114,16 +122,20 @@
       <span>1. Scansione Ricevuta dal Telefono</span>
       <span id="ocrBadge" style="font-size:12px; color:#64748b;">In attesa</span>
     </h2>
+    <div class="side-tabs">
+      <button type="button" class="side-tab active" id="tabMrz" onclick="switchSideView('mrz')">📄 Retro / MRZ</button>
+      <button type="button" class="side-tab" id="tabFront" onclick="switchSideView('front')">🪪 Fronte (Dati OCR)</button>
+    </div>
     <div class="img-stage">
       <canvas id="docCanvas"></canvas>
     </div>
     <div class="controls">
       <button class="btn btn-navy" onclick="rotateImage(90)">↻ Ruota 90°</button>
-      <button class="btn btn-navy" onclick="toggleContrast()">◐ Contrasto OCR</button>
-      <button class="btn btn-navy" onclick="runBackgroundOCR()">🔍 Rileggi</button>
+      <button class="btn btn-navy" onclick="toggleContrast()">◐ Contrasto</button>
+      <button class="btn btn-navy" onclick="reRunActiveOCR()">🔍 Rileggi Lato</button>
       <button class="btn btn-red" onclick="clearDocumentImage()">🗑️ Cancella Foto</button>
     </div>
-    <label style="font-size:11px; font-weight:700; color:#475569; margin-top:12px;">STRINGA MRZ RILEVATA (modificabile manualmente):</label>
+    <label style="font-size:11px; font-weight:700; color:#475569; margin-top:10px;">STRINGA MRZ RILEVATA (modificabile):</label>
     <textarea id="mrzBox" class="mrz-raw" placeholder="Qui compariranno automaticamente le 2 o 3 righe <<< del documento..."></textarea>
     <button class="btn btn-gold" style="margin-top:8px;" onclick="parseManualMRZ()">⚡ Rielabora MRZ dal Box sopra</button>
   </div>
@@ -131,11 +143,11 @@
   <div class="card">
     <h2>
       <span>2. Dati Anagrafici Ospite (Pronti per protel PMS)</span>
-      <span style="font-size:12px; color:#64748b;">Verde = Letto da MRZ | Giallo = Completare</span>
+      <span style="font-size:12px; color:#64748b;">Verde = Letto | Giallo = Verificare</span>
     </h2>
 
     <div id="statusBanner" class="status-banner">
-      Pronto. Scatta la foto dal Samsung A16: apparirà qui automaticamente.
+      Pronto. Scatta il RETRO (MRZ) dal Samsung A16, poi il FRONTE se necessario.
     </div>
 
     <div class="form-grid">
@@ -163,10 +175,12 @@
         </select>
       </div>
       <div class="field"><label>Numero Documento *</label><input id="fNumDoc" type="text"></div>
-      <div class="field"><label>Scadenza Documento</label><input id="fScadenzaDoc" type="text" placeholder="GG/MM/AAAA"></div>
+      <div class="field highlight-release"><label>📅 Data Rilascio Doc. *</label><input id="fDataRilascioDoc" type="text" placeholder="GG/MM/AAAA"></div>
 
-      <div class="field"><label>Luogo Rilascio Doc.</label><input id="fRilascioDoc" type="text" placeholder="es. COMUNE DI TORINO"></div>
+      <div class="field"><label>Scadenza Documento *</label><input id="fScadenzaDoc" type="text" placeholder="GG/MM/AAAA"></div>
+      <div class="field"><label>Luogo / Ente Rilascio Doc.</label><input id="fRilascioDoc" type="text" placeholder="es. COMUNE DI TORINO"></div>
       <div class="field"><label>Indirizzo / Residenza</label><input id="fResidenza" type="text" placeholder="Via, CAP, Città"></div>
+
       <div class="field">
         <label>Tipo Alloggiato (Alloggiati Web)</label>
         <select id="fTipoOspite">
@@ -177,9 +191,9 @@
           <option value="20">20 - Membro Gruppo</option>
         </select>
       </div>
-
       <div class="field"><label>Camera protel</label><input id="fCamera" type="text" placeholder="es. 204"></div>
-      <div class="field"><label>Data Arrivo</label><input id="fArrivo" type="date"></div>
+      <div class="field"><label>Data Arrivo (Oggi)</label><input id="fArrivo" type="date"></div>
+
       <div class="field"><label>Notti</label><input id="fNotti" type="number" value="1" min="1"></div>
     </div>
 
@@ -202,6 +216,7 @@
             <th>Cittad.</th>
             <th>Doc.</th>
             <th>Numero Doc.</th>
+            <th>Rilascio</th>
             <th>Scadenza</th>
             <th>Arrivo</th>
             <th>Notti</th>
@@ -223,17 +238,19 @@
     </div>
   </div>
 </main>
+
 <script>
   let currentTerm = localStorage.getItem('concord_pc_term') || 't1';
-  let currentImg = null;
-  let currentRotation = 0;
+  let imagesBySide = { mrz: null, front: null };
+  let rotationsBySide = { mrz: 0, front: 0 };
+  let activeSide = 'mrz';
   let highContrast = true;
   let guests = JSON.parse(localStorage.getItem('concord_guests_v1') || '[]');
   let eventSource = null;
   let lastMsgId = null;
 
   document.getElementById('pcTermSelect').value = currentTerm;
-  document.getElementById('fArrivo').value = new Date().toISOString().split('T');
+  document.getElementById('fArrivo').value = new Date().toISOString().slice(0, 10);
   renderGuestTable();
 
   function setBanner(msg, bg = '#e0f2fe', border = '#0284c7', color = '#0369a1') {
@@ -256,16 +273,23 @@
     if (!data || !data.id || data.id === lastMsgId) return;
     if (data.attachment && data.attachment.url) {
       lastMsgId = data.id;
-      setBanner('📩 Nuova scansione ricevuta dal telefono! Lettura OCR in corso...', '#fef3c7', '#d97706', '#92400e');
-      loadIncomingImage(data.attachment.url);
+      const fname = (data.attachment.name || '').toLowerCase();
+      const side = fname.includes('fronte') ? 'front' : 'mrz';
+      setBanner(
+        side === 'front'
+          ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
+          : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
+        '#fef3c7', '#d97706', '#92400e'
+      );
+      loadIncomingImage(data.attachment.url, side);
     }
   }
 
   function startListening() {
     if (eventSource) eventSource.close();
     const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-    eventSource = new EventSource('https://ntfy.sh/' + topic + '/sse');
-     eventSource.onopen = () => {
+    eventSource = new EventSource('https://ntfy.sh' + topic + '/sse');
+    eventSource.onopen = () => {
       document.getElementById('connStatus').textContent = `Connesso (${currentTerm.toUpperCase()})`;
     };
     eventSource.onerror = () => {
@@ -279,7 +303,7 @@
   setInterval(async () => {
     try {
       const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-      const res = await fetch('https://ntfy.sh/' + topic + '/json?poll=1&since=30s');
+      const res = await fetch('https://ntfy.sh' + topic + '/json?poll=1&since=30s');
       if (res.ok) {
         const text = await res.text();
         text.trim().split('\n').forEach(line => {
@@ -290,33 +314,56 @@
   }, 2000);
 
   startListening();
-
-   function loadIncomingImage(url, attempt = 1) {
+  function loadIncomingImage(url, side = 'mrz', attempt = 1) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
-      currentImg = img;
-      currentRotation = 0;
-      renderCanvas();
-      runBackgroundOCR();
+      imagesBySide[side] = img;
+      rotationsBySide[side] = 0;
+      switchSideView(side, false);
+      if (side === 'mrz') {
+        runMrzOCR();
+      } else {
+        runFrontOCR();
+      }
     };
     img.onerror = () => {
       if (attempt < 3) {
-        setTimeout(() => loadIncomingImage(url, attempt + 1), 1000);
+        setTimeout(() => loadIncomingImage(url, side, attempt + 1), 1000);
       } else {
         setBanner('❌ Errore nel download immagine. Riprova a scattare.', '#fee2e2', '#dc2626', '#991b1b');
       }
     };
     img.src = url;
   }
+
+  function switchSideView(side, triggerOcr = false) {
+    activeSide = side;
+    document.getElementById('tabMrz').classList.toggle('active', side === 'mrz');
+    document.getElementById('tabFront').classList.toggle('active', side === 'front');
+    renderCanvas();
+    if (triggerOcr && imagesBySide[side]) {
+      side === 'mrz' ? runMrzOCR() : runFrontOCR();
+    }
+  }
+
   function renderCanvas() {
-    if (!currentImg) return;
+    const img = imagesBySide[activeSide];
     const canvas = document.getElementById('docCanvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const w = currentImg.naturalWidth;
-    const h = currentImg.naturalHeight;
 
-    if (currentRotation % 180 !== 0) {
+    if (!img) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+
+    const rot = rotationsBySide[activeSide] || 0;
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+
+    if (rot % 180 !== 0) {
       canvas.width = h;
       canvas.height = w;
     } else {
@@ -326,42 +373,82 @@
 
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate((currentRotation * Math.PI) / 180);
-    ctx.drawImage(currentImg, -w / 2, -h / 2);
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.drawImage(img, -w / 2, -h / 2);
     ctx.restore();
 
-    if (highContrast) applyContrast(canvas, ctx);
+    if (highContrast) applyAdaptiveContrast(canvas, ctx, activeSide === 'mrz');
   }
 
-  function applyContrast(canvas, ctx) {
+  function applyAdaptiveContrast(canvas, ctx, binarize = true) {
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const d = imgData.data;
-    const factor = 1.45;
-    for (let i = 0; i < d.length; i += 4) {
-      const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      let val = (gray - 128) * factor + 128;
-      val = Math.max(0, Math.min(255, val));
+    const len = d.length / 4;
+    const gray = new Uint8Array(len);
+    const hist = new Uint32Array(256);
+
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      gray[p] = g;
+      hist[g]++;
+    }
+
+    if (!binarize) {
+      const factor = 1.35;
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const val = Math.max(0, Math.min(255, (gray[p] - 128) * factor + 128));
+        d[i] = d[i + 1] = d[i + 2] = val;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return;
+    }
+
+    let sum = 0;
+    for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sumB = 0, wB = 0, wF = 0, varMax = 0, threshold = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (wB === 0) continue;
+      wF = len - wB;
+      if (wF === 0) break;
+      sumB += t * hist[t];
+      const mB = sumB / wB;
+      const mF = (sum - sumB) / wF;
+      const varBetween = wB * wF * (mB - mF) * (mB - mF);
+      if (varBetween > varMax) {
+        varMax = varBetween;
+        threshold = t;
+      }
+    }
+
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      const val = gray[p] >= threshold ? 255 : 0;
       d[i] = d[i + 1] = d[i + 2] = val;
     }
     ctx.putImageData(imgData, 0, 0);
   }
-
   function rotateImage(deg) {
-    if (!currentImg) return;
-    currentRotation = (currentRotation + deg) % 360;
+    if (!imagesBySide[activeSide]) return;
+    rotationsBySide[activeSide] = (rotationsBySide[activeSide] + deg) % 360;
     renderCanvas();
-    runBackgroundOCR();
+    reRunActiveOCR();
   }
 
   function toggleContrast() {
-    if (!currentImg) return;
+    if (!imagesBySide[activeSide]) return;
     highContrast = !highContrast;
     renderCanvas();
-    runBackgroundOCR();
+    reRunActiveOCR();
+  }
+
+  function reRunActiveOCR() {
+    if (!imagesBySide[activeSide]) return;
+    activeSide === 'mrz' ? runMrzOCR() : runFrontOCR();
   }
 
   function clearDocumentImage() {
-    currentImg = null;
+    imagesBySide = { mrz: null, front: null };
+    rotationsBySide = { mrz: 0, front: 0 };
     const canvas = document.getElementById('docCanvas');
     if (canvas) {
       const ctx = canvas.getContext('2d');
@@ -372,26 +459,45 @@
     const mrzBox = document.getElementById('mrzBox');
     if (mrzBox) mrzBox.value = '';
     document.getElementById('ocrBadge').textContent = 'Memoria pulita';
-    setBanner('🧹 Foto e stringa MRZ cancellate definitivamente dalla memoria del PC.', '#e0f2fe', '#0284c7', '#0c4a6e');
+    setBanner('🧹 Foto Fronte/Retro e stringa MRZ cancellate definitivamente dalla memoria del PC.', '#e0f2fe', '#0284c7', '#0c4a6e');
   }
 
-  async function runBackgroundOCR() {
-    const canvas = document.getElementById('docCanvas');
-    if (!canvas || canvas.width === 0) return;
+  function extractMrzLinesFromText(rawText) {
+    return rawText
+      .split('\n')
+      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
+      .filter(l => l.length >= 26 && (l.includes('<') || /\d{6}[0-9A-Z][MF<]\d{6}/.test(l)));
+  }
+
+  async function runMrzOCR() {
+    const srcCanvas = document.getElementById('docCanvas');
+    if (!srcCanvas || srcCanvas.width === 0) return;
 
     const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ Lettura OCR...';
+    badge.textContent = '⏳ Lettura MRZ...';
     badge.style.color = '#d97706';
 
     try {
-      const result = await Tesseract.recognize(canvas, 'eng', {
+      const stripCanvas = document.createElement('canvas');
+      const cropY = Math.round(srcCanvas.height * 0.54);
+      stripCanvas.width = srcCanvas.width;
+      stripCanvas.height = srcCanvas.height - cropY;
+      stripCanvas.getContext('2d').drawImage(
+        srcCanvas, 0, cropY, stripCanvas.width, stripCanvas.height,
+        0, 0, stripCanvas.width, stripCanvas.height
+      );
+
+      let res = await Tesseract.recognize(stripCanvas, 'eng', {
         tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<'
       });
-      const rawText = result.data.text || '';
-      const lines = rawText
-        .split('\n')
-        .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
-        .filter(l => l.length >= 25 && l.includes('<'));
+      let lines = extractMrzLinesFromText(res.data.text || '');
+
+      if (lines.length < 2) {
+        res = await Tesseract.recognize(srcCanvas, 'eng', {
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<'
+        });
+        lines = extractMrzLinesFromText(res.data.text || '');
+      }
 
       document.getElementById('mrzBox').value = lines.join('\n');
 
@@ -402,13 +508,92 @@
       } else {
         badge.textContent = '⚠️ MRZ parziale';
         badge.style.color = '#dc2626';
-        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box a sinistra.', '#fef3c7', '#d97706', '#92400e');
+        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box.', '#fef3c7', '#d97706', '#92400e');
       }
     } catch (err) {
       console.error(err);
       badge.textContent = '❌ Errore OCR';
       setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
+  }
+
+  async function runFrontOCR() {
+    const canvas = document.getElementById('docCanvas');
+    if (!canvas || canvas.width === 0) return;
+
+    const badge = document.getElementById('ocrBadge');
+    badge.textContent = '⏳ OCR Fronte...';
+    badge.style.color = '#0284c7';
+
+    try {
+      const res = await Tesseract.recognize(canvas, 'eng');
+      const text = (res.data.text || '').toUpperCase();
+      extractFrontFields(text);
+      badge.textContent = '✅ Fronte Letto';
+      badge.style.color = '#16a34a';
+    } catch (err) {
+      console.error(err);
+      badge.textContent = '⚠️ Fronte parziale';
+      setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
+    }
+  }
+
+  function extractFrontFields(rawText) {
+    const lines = rawText.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const birthKnown = document.getElementById('fDataNascita').value.trim();
+    const expKnown = document.getElementById('fScadenzaDoc').value.trim();
+
+    const dateMatches = [...rawText.matchAll(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g)]
+      .map(m => `${m}/${m}/${m}`);
+
+    let releaseDate = '';
+    for (let i = 0; i < lines.length; i++) {
+      if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION)/i.test(lines[i])) {
+        const block = (lines[i] + ' ' + (lines[i + 1] || ''));
+        const m = block.match(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](20\d{2})\b/);
+        if (m) {
+          const cand = ${m.at(1)}/${m.at(2)}/${m.at(3)};
+          if (cand !== birthKnown && cand !== expKnown) { releaseDate = cand; break; }
+        }
+      }
+    }
+    if (!releaseDate) {
+      const currYear = new Date().getFullYear();
+      releaseDate = dateMatches.find(d => {
+        const y = parseInt(d.slice(6), 10);
+        return d !== birthKnown && d !== expKnown && y >= 2005 && y <= currYear;
+      }) || '';
+    }
+    if (releaseDate && !document.getElementById('fDataRilascioDoc').value) {
+      fillField('fDataRilascioDoc', releaseDate, true);
+    }
+
+    if (!document.getElementById('fLuogoNascita').value) {
+      for (let i = 0; i < lines.length; i++) {
+        if (/(LUOGO DI NASCITA|PLACE OF BIRTH|LIEU DE NAISSANCE|GEBURTSORT)/i.test(lines[i])) {
+          const val = (lines[i + 1] || '').replace(/[^A-Z\s\(\)\-']/g, '').trim();
+          if (val.length >= 2) { fillField('fLuogoNascita', val, true); break; }
+        }
+      }
+    }
+
+    if (!document.getElementById('fRilascioDoc').value) {
+      const comuneLine = lines.find(l => /(COMUNE DI|MINISTERO|QUESTURA|PREFECTURE|STADT)/i.test(l));
+      if (comuneLine) {
+        fillField('fRilascioDoc', comuneLine.replace(/[^A-Z0-9\s\.\-']/g, '').trim(), true);
+      }
+    }
+
+    if (!document.getElementById('fResidenza').value) {
+      for (let i = 0; i < lines.length; i++) {
+        if (/(RESIDENZA|INDIRIZZO|ADDRESS|ADRESSE|WOHNORT)/i.test(lines[i])) {
+          const val = [lines[i + 1], lines[i + 2]].filter(Boolean).join(' ').replace(/[^A-Z0-9\s,\.\-\/']/g, '').trim();
+          if (val.length >= 4) { fillField('fResidenza', val, true); break; }
+        }
+      }
+    }
+
+    setBanner('🪪 Fronte elaborato! Controlla Data Rilascio e gli altri campi compilati.', '#dcfce7', '#16a34a', '#166534');
   }
   function parseManualMRZ() {
     const lines = document.getElementById('mrzBox').value
@@ -428,6 +613,43 @@
     return str.replace(/0/g, 'O').replace(/1/g, 'I').replace(/2/g, 'Z')
               .replace(/5/g, 'S').replace(/8/g, 'B');
   }
+  function computeMrzCheckDigit(str) {
+    const weights = Array.of(7, 3, 1);
+    let sum = 0;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charAt(i);
+      let val = 0;
+      if (ch >= '0' && ch <= '9') val = ch.charCodeAt(0) - 48;
+      else if (ch >= 'A' && ch <= 'Z') val = ch.charCodeAt(0) - 55;
+      sum += val * weights.at(i % 3);
+    }
+    return String(sum % 10);
+  }
+
+  function verifyOrHealDigits(raw6, rawCheck) {
+    const clean6 = fixDigits(raw6);
+    const check = fixDigits(rawCheck);
+    const ok = /^\d{6}$/.test(clean6) && computeMrzCheckDigit(clean6) === check;
+    return { value: clean6, valid: ok };
+  }
+
+  function verifyOrHealDocNum(rawDoc, rawCheck) {
+    const check = fixDigits(rawCheck);
+    const padded = rawDoc.padEnd(9, '<');
+    if (computeMrzCheckDigit(padded) === check) {
+      return { value: padded.replace(/</g, ''), valid: true };
+    }
+    const variants = [
+      padded.replace(/O/g, '0').replace(/I/g, '1').replace(/B/g, '8').replace(/S/g, '5'),
+      padded.replace(/0/g, 'O').replace(/1/g, 'I')
+    ];
+    for (const v of variants) {
+      if (computeMrzCheckDigit(v) === check) {
+        return { value: v.replace(/</g, ''), valid: true };
+      }
+    }
+    return { value: padded.replace(/</g, ''), valid: false };
+  }
 
   function parseMRZDate(yymmdd, isExpiry = false) {
     const clean = fixDigits(yymmdd);
@@ -435,6 +657,7 @@
     const yy = parseInt(clean.slice(0, 2), 10);
     const mm = clean.slice(2, 4);
     const dd = clean.slice(4, 6);
+    if (parseInt(mm, 10) < 1 || parseInt(mm, 10) > 12 || parseInt(dd, 10) < 1 || parseInt(dd, 10) > 31) return '';
     const currYY = new Date().getFullYear() % 100;
     let yyyy;
     if (isExpiry) {
@@ -455,6 +678,7 @@
       el.classList.add('check-needed');
     }
   }
+
   function parseMRZLines(lines) {
     if (lines.length < 2) return;
 
@@ -465,11 +689,14 @@
       const l3 = lines.at(lines.length - 1).padEnd(30, '<');
 
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
-      const docNum = l1.slice(5, 14).replace(/</g, '');
-      const birthDate = parseMRZDate(l2.slice(0, 6), false);
+      const docCheck = verifyOrHealDocNum(l1.slice(5, 14), l1.slice(14, 15));
+      const birthCheck = verifyOrHealDigits(l2.slice(0, 6), l2.slice(6, 7));
+      const expCheck = verifyOrHealDigits(l2.slice(8, 14), l2.slice(14, 15));
+
+      const birthDate = parseMRZDate(birthCheck.value, false);
       const sexRaw = fixLetters(l2.slice(7, 8));
       const sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
-      const expDate = parseMRZDate(l2.slice(8, 14), true);
+      const expDate = parseMRZDate(expCheck.value, true);
       const nat = fixLetters(l2.slice(15, 18)).replace(/</g, '');
 
       const nameParts = l3.split('<<');
@@ -480,22 +707,31 @@
       fillField('fCognome', cognome, true);
       fillField('fNome', nome, true);
       document.getElementById('fSesso').value = sex;
-      fillField('fDataNascita', birthDate, true);
-      fillField('fCittadinanza', nat, true);
-      fillField('fNumDoc', docNum, true);
-      fillField('fScadenzaDoc', expDate, true);
-      fillField('fLuogoNascita', '', false);
-      fillField('fRilascioDoc', '', false);
-      fillField('fResidenza', '', false);
+      fillField('fDataNascita', birthDate, birthCheck.valid);
+      fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+      fillField('fNumDoc', docCheck.value, docCheck.valid);
+      fillField('fScadenzaDoc', expDate, expCheck.valid);
+      fillField('fDataRilascioDoc', document.getElementById('fDataRilascioDoc').value, false);
+      fillField('fLuogoNascita', document.getElementById('fLuogoNascita').value, false);
+      fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
+      fillField('fResidenza', document.getElementById('fResidenza').value, false);
 
-      setBanner('✅ CIE / Carta d\'Identità letta con successo! Verifica i campi verdi e completa quelli gialli.', '#dcfce7', '#16a34a', '#166534');
+      const allValid = docCheck.valid && birthCheck.valid && expCheck.valid;
+      setBanner(
+        allValid
+          ? '✅ CIE / Carta d\'Identità verificata (Check Digit OK)! Ora scatta il FRONTE per Data Rilascio e Residenza.'
+          : '⚠️ MRZ letta ma alcuni numeri (in giallo) non superano il controllo ICAO: verificane la correttezza.',
+        allValid ? '#dcfce7' : '#fef3c7',
+        allValid ? '#16a34a' : '#d97706',
+        allValid ? '#166534' : '#92400e'
+      );
       return;
     }
-       // FORMATO TD3 (2 righe da 44 caratteri - Passaporto)
+
+    // FORMATO TD3 (2 righe da 44 caratteri - Passaporto)
     const l1 = lines.at(lines.length - 2).padEnd(44, '<');
     const l2 = lines.at(lines.length - 1).padEnd(44, '<');
 
-    // 1. Estrazione Cognome e Nome dalla Riga 1
     let nameZone = l1.slice(5, 44);
     nameZone = nameZone.replace(/<[CLK1E]{3,}$/, '').replace(/<{2,}.*$/, (m) => m.includes('<<') ? m : '');
     nameZone = nameZone.replace(/([A-Z]{2,})([CLK]{4,})$/, '$1');
@@ -514,48 +750,58 @@
     const cognome = cleanNamePart(rawParts.at(0));
     const nome = cleanNamePart(rawParts.slice(1).join(' '));
 
-    // 2. Estrazione ancorata dalla Riga 2 (immune allo slittamento dei caratteri!)
-    // Normalizza i caratteri nelle posizioni numeriche/lettere per trovare il blocco: [3 lettere Stato][6 cifre nascita][1 check][M/F/<][6 cifre scadenza]
-    let docNum = '', nat = '', birthDate = '', sex = '', expDate = '';
-    const mrzAnchor = l2.match(/([A-Z0-9<]{8,10})([A-Z0-9]{3})([0-9OQDILZSB]{6})([0-9OQDILZSB])([MF<01])([0-9OQDILZSB]{6})/);
+    let docRaw = l2.slice(0, 9), docCheckChar = l2.slice(9, 10);
+    let nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
+    let birthRaw = l2.slice(13, 19), birthCheckChar = l2.slice(19, 20);
+    let sexChar = l2.slice(20, 21);
+    let expRaw = l2.slice(21, 27), expCheckChar = l2.slice(27, 28);
 
+    const mrzAnchor = l2.match(/([A-Z0-9<]{9})([0-9OQDILZSB])([A-Z0-9]{3})([0-9OQDILZSB]{6})([0-9OQDILZSB])([MF<01])([0-9OQDILZSB]{6})([0-9OQDILZSB])/);
     if (mrzAnchor) {
-      docNum = mrzAnchor.at(1).slice(0, 9).replace(/</g, '');
-      nat = fixLetters(mrzAnchor.at(2)).replace(/</g, '');
-      birthDate = parseMRZDate(mrzAnchor.at(3), false);
-      const sexRaw = fixLetters(mrzAnchor.at(5));
-      sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
-      expDate = parseMRZDate(mrzAnchor.at(6), true);
-    } else {
-      // Fallback posizionale classico
-      docNum = l2.slice(0, 9).replace(/</g, '');
-      nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
-      birthDate = parseMRZDate(l2.slice(13, 19), false);
-      const sexRaw = fixLetters(l2.slice(20, 21));
-      sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
-      expDate = parseMRZDate(l2.slice(21, 27), true);
+      docRaw = mrzAnchor.at(1);
+      docCheckChar = mrzAnchor.at(2);
+      nat = fixLetters(mrzAnchor.at(3)).replace(/</g, '');
+      birthRaw = mrzAnchor.at(4);
+      birthCheckChar = mrzAnchor.at(5);
+      sexChar = mrzAnchor.at(6);
+      expRaw = mrzAnchor.at(7);
+      expCheckChar = mrzAnchor.at(8);
     }
 
-    // Se la cittadinanza sulla riga 2 è ancora sporca, la recupera dal codice Stato in cima alla riga 1 (es. P<NOR -> NOR)
     if (!/^[A-Z]{3}$/.test(nat)) {
       const natFromL1 = fixLetters(l1.slice(2, 5)).replace(/</g, '');
       if (/^[A-Z]{3}$/.test(natFromL1)) nat = natFromL1;
     }
 
+    const docCheck = verifyOrHealDocNum(docRaw, docCheckChar);
+    const birthCheck = verifyOrHealDigits(birthRaw, birthCheckChar);
+    const expCheck = verifyOrHealDigits(expRaw, expCheckChar);
+    const sexRaw = fixLetters(sexChar);
+    const sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
+
     document.getElementById('fTipoDoc').value = 'PASSP';
     fillField('fCognome', cognome, true);
     fillField('fNome', nome, true);
     document.getElementById('fSesso').value = sex;
-    fillField('fDataNascita', birthDate, true);
-    fillField('fCittadinanza', nat, true);
-    fillField('fNumDoc', docNum, true);
-    fillField('fScadenzaDoc', expDate, true);
-    fillField('fLuogoNascita', '', false);
-    fillField('fRilascioDoc', '', false);
-    fillField('fResidenza', '', false);
+    fillField('fDataNascita', parseMRZDate(birthCheck.value, false), birthCheck.valid);
+    fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+    fillField('fNumDoc', docCheck.value, docCheck.valid);
+    fillField('fScadenzaDoc', parseMRZDate(expCheck.value, true), expCheck.valid);
+    fillField('fDataRilascioDoc', document.getElementById('fDataRilascioDoc').value, false);
+    fillField('fLuogoNascita', document.getElementById('fLuogoNascita').value, false);
+    fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
+    fillField('fResidenza', document.getElementById('fResidenza').value, false);
 
-    setBanner('✅ Passaporto letto con successo! Verifica i campi verdi e completa quelli gialli.', '#dcfce7', '#16a34a', '#166534');
-  }   
+    const allValid = docCheck.valid && birthCheck.valid && expCheck.valid;
+    setBanner(
+      allValid
+        ? '✅ Passaporto verificato (Check Digit OK)! Scatta la pagina dati se serve Data Rilascio/Luogo Nascita.'
+        : '⚠️ Passaporto letto ma alcuni numeri (in giallo) non superano il controllo ICAO: verificane la correttezza.',
+      allValid ? '#dcfce7' : '#fef3c7',
+      allValid ? '#16a34a' : '#d97706',
+      allValid ? '#166534' : '#92400e'
+    );
+  }
   function addGuestToTable() {
     const cognome = document.getElementById('fCognome').value.trim().toUpperCase();
     const nome = document.getElementById('fNome').value.trim().toUpperCase();
@@ -575,6 +821,7 @@
       Cittadinanza: document.getElementById('fCittadinanza').value.trim().toUpperCase(),
       TipoDocumento: document.getElementById('fTipoDoc').value,
       NumeroDocumento: document.getElementById('fNumDoc').value.trim().toUpperCase(),
+      DataRilascioDocumento: document.getElementById('fDataRilascioDoc').value.trim(),
       ScadenzaDocumento: document.getElementById('fScadenzaDoc').value.trim(),
       LuogoRilascio: document.getElementById('fRilascioDoc').value.trim().toUpperCase(),
       Residenza: document.getElementById('fResidenza').value.trim().toUpperCase(),
@@ -591,12 +838,14 @@
   }
 
   function resetForm() {
-    ['fCognome','fNome','fDataNascita','fLuogoNascita','fCittadinanza','fNumDoc','fScadenzaDoc','fRilascioDoc','fResidenza','fCamera']
-      .forEach(id => {
-        const el = document.getElementById(id);
-        el.value = '';
-        el.classList.remove('auto-filled', 'check-needed');
-      });
+    [
+      'fCognome', 'fNome', 'fDataNascita', 'fLuogoNascita', 'fCittadinanza',
+      'fNumDoc', 'fDataRilascioDoc', 'fScadenzaDoc', 'fRilascioDoc', 'fResidenza', 'fCamera'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      el.value = '';
+      el.classList.remove('auto-filled', 'check-needed');
+    });
     document.getElementById('fSesso').value = '';
     document.getElementById('fNotti').value = '1';
   }
@@ -630,6 +879,7 @@
         <td>${g.Cittadinanza}</td>
         <td>${g.TipoDocumento}</td>
         <td>${g.NumeroDocumento}</td>
+        <td>${g.DataRilascioDocumento || '-'}</td>
         <td>${g.ScadenzaDocumento}</td>
         <td>${g.DataArrivo}</td>
         <td>${g.Notti}</td>
