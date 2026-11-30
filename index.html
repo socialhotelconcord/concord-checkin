@@ -15,33 +15,57 @@
     .header p { font-size: 11px; color: #cbd5e1; margin: 3px 0 0 0; }
 
     .box {
-      background: #1e3a5f; padding: 16px; border-radius: 16px;
+      background: #1e3a5f; padding: 14px; border-radius: 16px;
       text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.3); margin: 8px 0;
     }
-    .row-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    .row-top label { font-size: 12px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; }
+    .row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .row-top label { font-size: 11px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; white-space: nowrap; }
     select {
-      flex: 1; padding: 10px; font-size: 16px; font-weight: 800;
+      flex: 1; padding: 9px; font-size: 15px; font-weight: 800;
       border-radius: 10px; border: 2px solid #c59b27; background: #fff; color: #0f2537; text-align: center;
     }
 
-        .viewfinder-wrap {
-      position: relative; width: 100%; height: 260px; background: #091520;
+    .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px;
+    }
+    .mode-btn {
+      padding: 9px 6px; border-radius: 10px; border: 2px solid #475569;
+      background: #0f2537; color: #cbd5e1; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .mode-btn.active {
+      border-color: #c59b27; background: #c59b27; color: #0f2537;
+    }
+
+    .step-pill {
+      display: inline-block; padding: 5px 12px; border-radius: 20px;
+      font-size: 12px; font-weight: 900; margin-bottom: 8px;
+      background: #fde047; color: #0f2537; letter-spacing: 0.3px;
+    }
+    .step-pill.step-front {
+      background: #38bdf8; color: #0f2537;
+    }
+
+    .viewfinder-wrap {
+      position: relative; width: 100%; height: 255px; background: #091520;
       border-radius: 12px; overflow: hidden; margin-bottom: 12px; border: 2px solid #475569;
     }
     video { width: 100%; height: 100%; object-fit: cover; }
     .mrz-guide {
       position: absolute; left: 3%; right: 3%; top: 50%; transform: translateY(-50%);
-      height: 215px; border: 3px solid #c59b27; border-radius: 10px;
+      height: 210px; border: 3px solid #c59b27; border-radius: 10px;
       box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.65);
       display: flex; flex-direction: column; justify-content: flex-end; padding: 6px 8px;
-      pointer-events: none; z-index: 2;
+      pointer-events: none; z-index: 2; transition: border-color 0.2s;
     }
-     
+    .mrz-guide.front-mode {
+      border-color: #38bdf8;
+      justify-content: flex-start;
+    }
     .mrz-guide span {
       font-size: 10px; font-weight: 800; color: #fde047; text-transform: uppercase;
       letter-spacing: 0.5px; text-shadow: 0 1px 2px #000;
     }
+    .mrz-guide.front-mode span { color: #7dd3fc; }
     .mrz-lines-hint {
       font-family: monospace; font-size: 12px; color: rgba(255,255,255,0.75);
       letter-spacing: 2px; text-align: center;
@@ -54,21 +78,21 @@
 
     .btn-cam {
       display: flex; align-items: center; justify-content: center; gap: 8px;
-      width: 100%; padding: 18px 14px; background: #c59b27; color: #000;
-      font-size: 17px; font-weight: 900; border-radius: 12px; border: none;
+      width: 100%; padding: 17px 14px; background: #c59b27; color: #000;
+      font-size: 16px; font-weight: 900; border-radius: 12px; border: none;
       cursor: pointer; box-shadow: 0 6px 16px rgba(197,155,39,0.4);
     }
-    .btn-cam:active { transform: scale(0.97); }
+    .btn-cam.front-btn { background: #38bdf8; color: #0f2537; box-shadow: 0 6px 16px rgba(56,189,248,0.35); }
+    .btn-cam:active { transform: scale(0.98); }
 
-    .btn-native {
-      display: block; margin-top: 10px; padding: 12px 14px;
-      background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.3);
-      border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; width: 100%;
+    .btn-skip {
+      display: none; width: 100%; margin-top: 8px; padding: 10px;
+      background: rgba(255,255,255,0.12); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
     }
-    input[type="file"] { display: none; }
 
     #msg {
-      margin-top: 12px; padding: 10px; border-radius: 10px; font-size: 13px;
+      margin-top: 10px; padding: 10px; border-radius: 10px; font-size: 13px;
       font-weight: 700; background: rgba(0,0,0,0.3); color: #e2e8f0;
     }
     .footer { text-align: center; font-size: 11px; color: #94a3b8; }
@@ -90,11 +114,22 @@
       </select>
     </div>
 
+    <div class="mode-switch">
+      <button type="button" class="mode-btn active" id="modeTwo" onclick="setScanMode('two')">
+        🔄 RETRO (MRZ) → FRONTE
+      </button>
+      <button type="button" class="mode-btn" id="modeOne" onclick="setScanMode('one')">
+        ⚡ SOLO MRZ (1 SCATTO)
+      </button>
+    </div>
+
+    <div class="step-pill" id="stepPill">STEP 1/2 — INQUADRA IL RETRO (CON RIGHE &lt;&lt;&lt;)</div>
+
     <div class="viewfinder-wrap" id="vfWrap">
       <video id="videoFeed" autoplay playsinline muted></video>
-      <div class="mrz-guide">
-        <span>ALLINEA QUI LE 2/3 RIGHE CON &lt;&lt;&lt;</span>
-        <div class="mrz-lines-hint">IDITA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<br>ROSSI&lt;&lt;MARIO&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</div>
+      <div class="mrz-guide" id="mrzGuide">
+        <span id="guideTitle">ALLINEA QUI LE 2/3 RIGHE CON &lt;&lt;&lt;</span>
+        <div class="mrz-lines-hint" id="guideHint">IDITA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<br>ROSSI&lt;&lt;MARIO&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</div>
       </div>
       <button type="button" class="btn-activate-cam" id="btnStartCam" onclick="startCamera()">
         🎥 TOCCA QUI PER ACCENDERE IL MIRINO
@@ -102,7 +137,11 @@
     </div>
 
     <button type="button" class="btn-cam" id="btnSnap" style="display:none;" onclick="captureFromMirino()">
-      📸 SCATTA E INVIA AL PC
+      📸 SCATTA RETRO (MRZ)
+    </button>
+
+    <button type="button" class="btn-skip" id="btnSkipFront" onclick="skipFrontStep()">
+      ⏭️ Salta Fronte — Passa al prossimo ospite
     </button>
 
     <div id="msg">Tocca il tasto giallo nel riquadro per accendere il mirino.</div>
@@ -117,6 +156,8 @@
   termSelect.value = localStorage.getItem('concord_mobile_term') || 'T1';
   const video = document.getElementById('videoFeed');
   let streamActive = false;
+  let scanMode = localStorage.getItem('concord_scan_mode') || 'two';
+  let currentStep = 'mrz';
 
   function saveTerm() {
     localStorage.setItem('concord_mobile_term', termSelect.value);
@@ -129,34 +170,92 @@
     el.style.color = color;
   }
 
+  function setScanMode(mode) {
+    scanMode = mode;
+    localStorage.setItem('concord_scan_mode', mode);
+    document.getElementById('modeTwo').classList.toggle('active', mode === 'two');
+    document.getElementById('modeOne').classList.toggle('active', mode === 'one');
+    resetToMrzStep();
+  }
+
+  function resetToMrzStep() {
+    currentStep = 'mrz';
+    const pill = document.getElementById('stepPill');
+    const guide = document.getElementById('mrzGuide');
+    const btn = document.getElementById('btnSnap');
+    const skip = document.getElementById('btnSkipFront');
+
+    pill.classList.remove('step-front');
+    guide.classList.remove('front-mode');
+    btn.classList.remove('front-btn');
+    skip.style.display = 'none';
+
+    if (scanMode === 'two') {
+      pill.textContent = 'STEP 1/2 — INQUADRA IL RETRO (CON RIGHE <<<)';
+      btn.textContent = '📸 SCATTA RETRO (MRZ)';
+    } else {
+      pill.textContent = 'SCATTO SINGOLO — INQUADRA LATO MRZ (<<<)';
+      btn.textContent = '📸 SCATTA E INVIA MRZ';
+    }
+    document.getElementById('guideTitle').textContent = 'ALLINEA QUI LE 2/3 RIGHE CON <<<';
+    document.getElementById('guideHint').style.display = 'block';
+  }
+
+  function advanceToFrontStep() {
+    currentStep = 'front';
+    const pill = document.getElementById('stepPill');
+    const guide = document.getElementById('mrzGuide');
+    const btn = document.getElementById('btnSnap');
+    const skip = document.getElementById('btnSkipFront');
+
+    pill.textContent = 'STEP 2/2 — ORA INQUADRA IL FRONTE (DATI)';
+    pill.classList.add('step-front');
+    guide.classList.add('front-mode');
+    document.getElementById('guideTitle').textContent = 'INQUADRA IL FRONTE DEL DOCUMENTO';
+    document.getElementById('guideHint').style.display = 'none';
+    btn.textContent = '📸 SCATTA FRONTE E COMPLETA DATI';
+    btn.classList.add('front-btn');
+    skip.style.display = 'block';
+  }
+
+  function skipFrontStep() {
+    resetToMrzStep();
+    setMsg('⏭️ Fronte saltato. Pronto per il prossimo ospite.', '#cbd5e1');
+  }
+
+  setScanMode(scanMode);
+
   async function startCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setMsg('Usa il pulsante Fotocamera Samsung qui sotto.', '#fde047');
+      setMsg('Fotocamera non supportata da questo browser.', '#fde047');
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
         audio: false
       });
       video.srcObject = stream;
       streamActive = true;
       document.getElementById('btnStartCam').style.display = 'none';
       document.getElementById('btnSnap').style.display = 'flex';
-      setMsg('Allinea le righe <<< dentro il rettangolo oro e premi SCATTA.', '#4ade80');
+      setMsg('Mirino attivo. Premi SCATTA quando il documento è a fuoco.', '#4ade80');
     } catch (err) {
-      setMsg('Usa il pulsante Fotocamera Samsung qui sotto per scattare.', '#fde047');
+      setMsg('Permesso fotocamera negato o non disponibile.', '#f87171');
     }
   }
 
-    function captureFromMirino() {
+  function captureFromMirino() {
     if (!streamActive || !video.videoWidth) return;
+
+    if (navigator.vibrate) {
+      navigator.vibrate(50);
+    }
 
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     const rect = video.getBoundingClientRect();
 
-    // Calcola esattamente la porzione visibile nel riquadro (object-fit: cover)
     const videoRatio = vw / vh;
     const boxRatio = rect.width / rect.height;
     let visX = 0, visY = 0, visW = vw, visH = vh;
@@ -169,28 +268,30 @@
       visY = (vh - visH) / 2;
     }
 
-    // Ritaglia esattamente il rettangolo con bordo oro (94% larghezza, 82% altezza del mirino)
     const cropX = Math.round(visX + visW * 0.03);
     const cropW = Math.round(visW * 0.94);
     const cropH = Math.round(visH * 0.82);
     const cropY = Math.round(visY + (visH - cropH) / 2);
 
     const canvas = document.createElement('canvas');
-    canvas.width = 1500;
-    canvas.height = Math.round(1500 * (cropH / cropW));
+    canvas.width = 1600;
+    canvas.height = Math.round(1600 * (cropH / cropW));
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
+    const sideToSend = currentStep;
     canvas.toBlob((blob) => {
-      if (blob) sendBlobToPC(blob);
-    }, 'image/jpeg', 0.90);
+      if (blob) sendBlobToPC(blob, sideToSend);
+    }, 'image/jpeg', 0.92);
   }
-    async function sendBlobToPC(blob) {
+
+  async function sendBlobToPC(blob, side) {
     const targetTerm = termSelect.value;
     const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
-    const url = 'https://ntfy.sh/' + topic;
+    const url = 'https://ntfy.sh' + topic;
+    const fileName = side === 'front' ? 'fronte.jpg' : 'retro_mrz.jpg';
 
-    setMsg('⏳ Invio foto al PC (' + targetTerm + ')...', '#fde047');
+    setMsg(`⏳ Invio ${side === 'front' ? 'FRONTE' : 'RETRO (MRZ)'} a ${targetTerm}...`, '#fde047');
 
     for (const method of ['PUT', 'POST']) {
       try {
@@ -198,12 +299,18 @@
           method: method,
           body: blob,
           headers: {
-            'Filename': 'documento.jpg',
+            'Filename': fileName
           }
         });
 
         if (response.ok) {
-          setMsg('✅ Foto inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
+          if (scanMode === 'two' && side === 'mrz') {
+            advanceToFrontStep();
+            setMsg('✅ Retro inviato! Ora gira il documento e scatta il FRONTE (oppure premi Salta).', '#38bdf8');
+          } else {
+            resetToMrzStep();
+            setMsg('✅ Acquisizione completata e inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
+          }
           return;
         }
       } catch (err) {
@@ -212,7 +319,7 @@
     }
 
     setMsg('❌ Rete bloccata o offline. Controlla Wi-Fi / 4G del telefono e riprova.', '#f87171');
-  }  
+  }
 </script>
 </body>
 </html>
