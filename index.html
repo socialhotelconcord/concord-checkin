@@ -273,53 +273,47 @@
     const cropH = Math.round(visH * 0.82);
     const cropY = Math.round(visY + (visH - cropH) / 2);
 
-    const canvas = document.createElement('canvas');
-    canvas.width = 1600;
-    canvas.height = Math.round(1600 * (cropH / cropW));
+        const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = Math.round(1280 * (cropH / cropW));
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
     const sideToSend = currentStep;
-    canvas.toBlob((blob) => {
-      if (blob) sendBlobToPC(blob, sideToSend);
-    }, 'image/jpeg', 0.92);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    sendDataToPC(dataUrl, sideToSend);
   }
 
-  async function sendBlobToPC(blob, side) {
+  async function sendDataToPC(dataUrl, side) {
     const targetTerm = termSelect.value;
     const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
-    const url = 'https://ntfy.sh/' + topic;
-    const fileName = side === 'front' ? 'fronte.jpg' : 'retro_mrz.jpg';
+    const url = 'https://ntfy.sh' + topic;
 
     setMsg(`⏳ Invio ${side === 'front' ? 'FRONTE' : 'RETRO (MRZ)'} a ${targetTerm}...`, '#fde047');
 
-    for (const method of ['PUT', 'POST']) {
-      try {
-        const response = await fetch(url, {
-          method: method,
-          body: blob,
-          headers: {
-            'Filename': fileName
-          }
-        });
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        body: JSON.stringify({ side: side, img: dataUrl })
+      });
 
-        if (response.ok) {
-          if (scanMode === 'two' && side === 'mrz') {
-            advanceToFrontStep();
-            setMsg('✅ Retro inviato! Ora gira il documento e scatta il FRONTE (oppure premi Salta).', '#38bdf8');
-          } else {
-            resetToMrzStep();
-            setMsg('✅ Acquisizione completata e inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
-          }
-          return;
+      if (response.ok) {
+        if (scanMode === 'two' && side === 'mrz') {
+          advanceToFrontStep();
+          setMsg('✅ Retro inviato! Ora gira il documento e scatta il FRONTE (oppure premi Salta).', '#38bdf8');
+        } else {
+          resetToMrzStep();
+          setMsg('✅ Acquisizione completata e inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
         }
-      } catch (err) {
-        console.warn('Tentativo ' + method + ' fallito:', err);
+        return;
       }
+    } catch (err) {
+      console.warn('Invio fallito:', err);
     }
 
     setMsg('❌ Rete bloccata o offline. Controlla Wi-Fi / 4G del telefono e riprova.', '#f87171');
   }
+    
 </script>
 </body>
 </html>
