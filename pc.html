@@ -268,9 +268,27 @@
     startListening();
     setBanner(`📡 Ascolto attivo su ${currentTerm.toUpperCase()} (hotel-concord-torino-mrz-${currentTerm}).`, '#e0f2fe', '#0284c7', '#0369a1');
   }
-
   function handleNtfyEvent(data) {
     if (!data || !data.id || data.id === lastMsgId) return;
+
+    if (data.message && data.message.startsWith('{')) {
+      try {
+        const payload = JSON.parse(data.message);
+        if (payload.img) {
+          lastMsgId = data.id;
+          const side = payload.side === 'front' ? 'front' : 'mrz';
+          setBanner(
+            side === 'front'
+              ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
+              : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
+            '#fef3c7', '#d97706', '#92400e'
+          );
+          loadIncomingImage(payload.img, side);
+          return;
+        }
+      } catch (e) {}
+    }
+
     if (data.attachment && data.attachment.url) {
       lastMsgId = data.id;
       const fname = (data.attachment.name || '').toLowerCase();
@@ -281,10 +299,9 @@
           : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
         '#fef3c7', '#d97706', '#92400e'
       );
-      loadIncomingImage(data.attachment.url, side);
+      loadIncomingImage(data.attachment.url.replace(/^http:\/\//i, 'https://'), side);
     }
   }
-
   function startListening() {
     if (eventSource) eventSource.close();
     const topic = 'hotel-concord-torino-mrz-' + currentTerm;
@@ -543,8 +560,8 @@
     const birthKnown = document.getElementById('fDataNascita').value.trim();
     const expKnown = document.getElementById('fScadenzaDoc').value.trim();
 
-    const dateMatches = [...rawText.matchAll(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g)]
-      .map(m => `${m}/${m}/${m}`);
+       const dateMatches = Array.from(rawText.matchAll(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g))
+      .map(m => `${m.at(1)}/${m.at(2)}/${m.at(3)}`);
 
     let releaseDate = '';
     for (let i = 0; i < lines.length; i++) {
