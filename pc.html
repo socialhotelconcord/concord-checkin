@@ -897,8 +897,11 @@
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Ospiti_protel');
     const today = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `Import_Ospiti_protel_${today}.xlsx`);
+     XLSX.writeFile(wb, `Import_Ospiti_protel_${today}.xlsx`);
   }
+
+  startListening();
 </script>
 </body>
 </html>
+
