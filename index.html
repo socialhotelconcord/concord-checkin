@@ -288,7 +288,7 @@
   async function sendBlobToPC(blob, side) {
     const targetTerm = termSelect.value;
     const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
-    const url = 'https://ntfy.sh' + topic;
+    const url = 'https://ntfy.sh/' + topic;
     const fileName = side === 'front' ? 'fronte.jpg' : 'retro_mrz.jpg';
 
     setMsg(`⏳ Invio ${side === 'front' ? 'FRONTE' : 'RETRO (MRZ)'} a ${targetTerm}...`, '#fde047');
