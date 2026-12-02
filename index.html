@@ -75,7 +75,6 @@
       background: #c59b27; color: #000; border: none; padding: 14px 18px; border-radius: 10px;
       font-weight: 900; font-size: 14px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.6);
     }
-
     .btn-cam {
       display: flex; align-items: center; justify-content: center; gap: 8px;
       width: 100%; padding: 17px 14px; background: #c59b27; color: #000;
@@ -273,28 +272,37 @@
     const cropH = Math.round(visH * 0.82);
     const cropY = Math.round(visY + (visH - cropH) / 2);
 
-        const canvas = document.createElement('canvas');
+    const canvas = document.createElement('canvas');
     canvas.width = 1280;
     canvas.height = Math.round(1280 * (cropH / cropW));
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
     const sideToSend = currentStep;
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-    sendDataToPC(dataUrl, sideToSend);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setMsg('❌ Errore creazione immagine.', '#f87171');
+        return;
+      }
+      sendBlobToPC(blob, sideToSend);
+    }, 'image/jpeg', 0.82);
   }
 
-  async function sendDataToPC(dataUrl, side) {
+  async function sendBlobToPC(blob, side) {
     const targetTerm = termSelect.value;
     const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
     const url = 'https://ntfy.sh/' + topic;
+    const fileName = side === 'front' ? 'fronte.jpg' : 'retro_mrz.jpg';
 
     setMsg(`⏳ Invio ${side === 'front' ? 'FRONTE' : 'RETRO (MRZ)'} a ${targetTerm}...`, '#fde047');
 
     try {
       const response = await fetch(url, {
-        method: 'POST',
-        body: JSON.stringify({ side: side, img: dataUrl })
+        method: 'PUT',
+        headers: {
+          'Filename': fileName
+        },
+        body: blob
       });
 
       if (response.ok) {
@@ -306,14 +314,14 @@
           setMsg('✅ Acquisizione completata e inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
         }
         return;
+      } else {
+        setMsg(`❌ Errore server ntfy: HTTP ${response.status}`, '#f87171');
+        return;
       }
     } catch (err) {
-      console.warn('Invio fallito:', err);
+      setMsg(`❌ Errore rete (${err.message}). Controlla connessione.`, '#f87171');
     }
-
-    setMsg('❌ Rete bloccata o offline. Controlla Wi-Fi / 4G del telefono e riprova.', '#f87171');
   }
-    
 </script>
 </body>
 </html>
