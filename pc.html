@@ -417,54 +417,59 @@
 
     if (highContrast) applyAdaptiveContrast(canvas, ctx, activeSide === 'mrz');
   }
-
   function applyAdaptiveContrast(canvas, ctx, binarize = true) {
-    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const w = canvas.width;
+    const h = canvas.height;
+    const imgData = ctx.getImageData(0, 0, w, h);
     const d = imgData.data;
-    const len = d.length / 4;
-    const gray = new Uint8Array(len);
-    const hist = new Uint32Array(256);
+    const gray = new Uint8Array(w * h);
 
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-      const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
-      gray[p] = g;
-      hist[g]++;
+      gray[p] = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
     }
 
     if (!binarize) {
-      const factor = 1.35;
       for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-        const val = Math.max(0, Math.min(255, (gray[p] - 128) * factor + 128));
+        const val = Math.max(0, Math.min(255, Math.round((gray[p] - 128) * 1.18 + 132)));
         d[i] = d[i + 1] = d[i + 2] = val;
       }
       ctx.putImageData(imgData, 0, 0);
       return;
     }
 
-    let sum = 0;
-    for (let t = 0; t < 256; t++) sum += t * hist[t];
-    let sumB = 0, wB = 0, wF = 0, varMax = 0, threshold = 128;
-    for (let t = 0; t < 256; t++) {
-      wB += hist[t];
-      if (wB === 0) continue;
-      wF = len - wB;
-      if (wF === 0) break;
-      sumB += t * hist[t];
-      const mB = sumB / wB;
-      const mF = (sum - sumB) / wF;
-      const varBetween = wB * wF * (mB - mF) * (mB - mF);
-      if (varBetween > varMax) {
-        varMax = varBetween;
-        threshold = t;
+    // Immagine integrale per soglia adattiva locale (immunedai riflessi del bancone)
+    const integral = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0;
+      for (let x = 0; x < w; x++) {
+        rowSum += gray[y * w + x];
+        integral[(y + 1) * (w + 1) + (x + 1)] = integral[y * (w + 1) + (x + 1)] + rowSum;
       }
     }
 
-    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-      const val = gray[p] >= threshold ? 255 : 0;
-      d[i] = d[i + 1] = d[i + 2] = val;
+    const radius = Math.max(12, Math.round(w / 45));
+    const bias = 10;
+
+    for (let y = 0; y < h; y++) {
+      const y1 = Math.max(0, y - radius);
+      const y2 = Math.min(h - 1, y + radius);
+      for (let x = 0; x < w; x++) {
+        const x1 = Math.max(0, x - radius);
+        const x2 = Math.min(w - 1, x + radius);
+        const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+        const sum = integral[(y2 + 1) * (w + 1) + (x2 + 1)]
+                  - integral[y1 * (w + 1) + (x2 + 1)]
+                  - integral[(y2 + 1) * (w + 1) + x1]
+                  + integral[y1 * (w + 1) + x1];
+        const mean = sum / count;
+        const p = y * w + x;
+        const val = gray[p] < (mean - bias) ? 0 : 255;
+        const idx = p * 4;
+        d[idx] = d[idx + 1] = d[idx + 2] = val;
+      }
     }
     ctx.putImageData(imgData, 0, 0);
-  }
+  }  
   function rotateImage(deg) {
     if (!imagesBySide[activeSide]) return;
     rotationsBySide[activeSide] = (rotationsBySide[activeSide] + deg) % 360;
