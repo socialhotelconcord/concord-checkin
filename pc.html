@@ -511,7 +511,6 @@
       .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
       .filter(l => l.length >= 26 && (l.includes('<') || /\d{6}[0-9A-Z][MF<]\d{6}/.test(l)));
   }
-
   async function runMrzOCR() {
     const srcCanvas = document.getElementById('docCanvas');
     if (!srcCanvas || srcCanvas.width === 0) return;
@@ -522,22 +521,28 @@
 
     try {
       const stripCanvas = document.createElement('canvas');
-      const cropY = Math.round(srcCanvas.height * 0.54);
-      stripCanvas.width = srcCanvas.width;
-      stripCanvas.height = srcCanvas.height - cropY;
-      stripCanvas.getContext('2d').drawImage(
-        srcCanvas, 0, cropY, stripCanvas.width, stripCanvas.height,
+      const cropY = Math.round(srcCanvas.height * 0.50);
+      const srcH = srcCanvas.height - cropY;
+      const scale = 2;
+      stripCanvas.width = srcCanvas.width * scale;
+      stripCanvas.height = srcH * scale;
+      const sCtx = stripCanvas.getContext('2d');
+      sCtx.imageSmoothingEnabled = true;
+      sCtx.drawImage(
+        srcCanvas, 0, cropY, srcCanvas.width, srcH,
         0, 0, stripCanvas.width, stripCanvas.height
       );
 
       let res = await Tesseract.recognize(stripCanvas, 'eng', {
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<'
+        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+        tessedit_pageseg_mode: '6'
       });
       let lines = extractMrzLinesFromText(res.data.text || '');
 
       if (lines.length < 2) {
         res = await Tesseract.recognize(srcCanvas, 'eng', {
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<'
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+          tessedit_pageseg_mode: '6'
         });
         lines = extractMrzLinesFromText(res.data.text || '');
       }
@@ -559,7 +564,6 @@
       setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
   }
-
   async function runFrontOCR() {
     const canvas = document.getElementById('docCanvas');
     if (!canvas || canvas.width === 0) return;
