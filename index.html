@@ -290,9 +290,12 @@
 
     setMsg(`⏳ Invio ${side === 'front' ? 'FRONTE' : 'RETRO (MRZ)'} a ${targetTerm}...`, '#fde047');
 
-    try {
+       try {
       const response = await fetch(url, {
-        method: 'POST',
+        method: 'PUT',
+        headers: {
+          'Filename': 'scan_payload.json'
+        },
         body: JSON.stringify({ side: side, img: dataUrl, ts: Date.now() })
       });
 
