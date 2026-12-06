@@ -268,16 +268,30 @@
     startListening();
     setBanner(`📡 Ascolto attivo su ${currentTerm.toUpperCase()} (hotel-concord-torino-mrz-${currentTerm}).`, '#e0f2fe', '#0284c7', '#0369a1');
   }
-  function handleNtfyEvent(data) {
+   function handleNtfyEvent(data) {
     if (!data || !data.id || data.id === lastMsgId) return;
 
     if (data.message && data.message.startsWith('{')) {
       try {
         const payload = JSON.parse(data.message);
-       
-            if (data.attachment && data.attachment.url) {
+        if (payload.img) {
+          lastMsgId = data.id;
+          const side = payload.side === 'front' ? 'front' : 'mrz';
+          setBanner(
+            side === 'front'
+              ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
+              : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
+            '#fef3c7', '#d97706', '#92400e'
+          );
+          loadIncomingImage(payload.img, side);
+          return;
+        }
+      } catch (e) {}
+    }
+
+    if (data.attachment && data.attachment.url) {
       lastMsgId = data.id;
-      const attUrl = data.attachment.url.replace(/^http:\/\//i, 'https://');
+      const attUrl = data.attachment.url.replace(/^http:/i, 'https:');
       const fname = (data.attachment.name || '').toLowerCase();
       if (fname.endsWith('.json')) {
         setBanner('⏳ Scaricamento immagine in corso...', '#fef3c7', '#d97706', '#92400e');
@@ -309,24 +323,7 @@
       );
       loadIncomingImage(attUrl, side);
     }
-          return;
-        }
-      } catch (e) {}
-    }
-
-    if (data.attachment && data.attachment.url) {
-      lastMsgId = data.id;
-      const fname = (data.attachment.name || '').toLowerCase();
-      const side = fname.includes('fronte') ? 'front' : 'mrz';
-      setBanner(
-        side === 'front'
-          ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
-          : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
-        '#fef3c7', '#d97706', '#92400e'
-      );
-      loadIncomingImage(data.attachment.url.replace(/^http:\/\//i, 'https://'), side);
-    }
-  }
+  }  
   function startListening() {
     if (eventSource) eventSource.close();
     const topic = 'hotel-concord-torino-mrz-' + currentTerm;
