@@ -584,16 +584,16 @@
     const birthKnown = document.getElementById('fDataNascita').value.trim();
     const expKnown = document.getElementById('fScadenzaDoc').value.trim();
 
-       const dateMatches = Array.from(rawText.matchAll(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g))
-      .map(m => `${m.at(1)}/${m.at(2)}/${m.at(3)}`);
+             const dateMatches = Array.from(rawText.matchAll(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g))
+      .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3));
 
     let releaseDate = '';
     for (let i = 0; i < lines.length; i++) {
       if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION)/i.test(lines[i])) {
         const block = (lines[i] + ' ' + (lines[i + 1] || ''));
         const m = block.match(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](20\d{2})\b/);
-        if (m) {
-          const cand = ${m.at(1)}/${m.at(2)}/${m.at(3)};
+         if (m) {
+          const cand = m.at(1) + '/' + m.at(2) + '/' + m.at(3);
           if (cand !== birthKnown && cand !== expKnown) { releaseDate = cand; break; }
         }
       }
