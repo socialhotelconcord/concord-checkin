@@ -274,16 +274,41 @@
     if (data.message && data.message.startsWith('{')) {
       try {
         const payload = JSON.parse(data.message);
-        if (payload.img) {
-          lastMsgId = data.id;
-          const side = payload.side === 'front' ? 'front' : 'mrz';
-          setBanner(
-            side === 'front'
-              ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
-              : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
-            '#fef3c7', '#d97706', '#92400e'
-          );
-          loadIncomingImage(payload.img, side);
+       
+            if (data.attachment && data.attachment.url) {
+      lastMsgId = data.id;
+      const attUrl = data.attachment.url.replace(/^http:\/\//i, 'https://');
+      const fname = (data.attachment.name || '').toLowerCase();
+      if (fname.endsWith('.json')) {
+        setBanner('⏳ Scaricamento immagine in corso...', '#fef3c7', '#d97706', '#92400e');
+        fetch(attUrl)
+          .then(r => r.json())
+          .then(payload => {
+            if (payload && payload.img) {
+              const side = payload.side === 'front' ? 'front' : 'mrz';
+              setBanner(
+                side === 'front'
+                  ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi...'
+                  : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
+                '#fef3c7', '#d97706', '#92400e'
+              );
+              loadIncomingImage(payload.img, side);
+            }
+          })
+          .catch(() => {
+            setBanner('❌ Errore download allegato JSON da ntfy.', '#fee2e2', '#dc2626', '#991b1b');
+          });
+        return;
+      }
+      const side = fname.includes('fronte') ? 'front' : 'mrz';
+      setBanner(
+        side === 'front'
+          ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
+          : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
+        '#fef3c7', '#d97706', '#92400e'
+      );
+      loadIncomingImage(attUrl, side);
+    }
           return;
         }
       } catch (e) {}
