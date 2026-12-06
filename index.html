@@ -278,31 +278,22 @@
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
-    const sideToSend = currentStep;
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        setMsg('❌ Errore creazione immagine.', '#f87171');
-        return;
-      }
-      sendBlobToPC(blob, sideToSend);
-    }, 'image/jpeg', 0.82);
+      const sideToSend = currentStep;
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    sendImageToPC(dataUrl, sideToSend);
   }
 
-  async function sendBlobToPC(blob, side) {
+  async function sendImageToPC(dataUrl, side) {
     const targetTerm = termSelect.value;
     const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
     const url = 'https://ntfy.sh/' + topic;
-    const fileName = side === 'front' ? 'fronte.jpg' : 'retro_mrz.jpg';
 
     setMsg(`⏳ Invio ${side === 'front' ? 'FRONTE' : 'RETRO (MRZ)'} a ${targetTerm}...`, '#fde047');
 
     try {
       const response = await fetch(url, {
-        method: 'PUT',
-        headers: {
-          'Filename': fileName
-        },
-        body: blob
+        method: 'POST',
+        body: JSON.stringify({ side: side, img: dataUrl, ts: Date.now() })
       });
 
       if (response.ok) {
@@ -322,6 +313,7 @@
       setMsg(`❌ Errore rete (${err.message}). Controlla connessione.`, '#f87171');
     }
   }
+
 </script>
 </body>
 </html>
