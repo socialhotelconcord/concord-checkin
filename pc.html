@@ -617,14 +617,34 @@
     const badge = document.getElementById('ocrBadge');
     badge.textContent = '⏳ Lettura MRZ...';
     badge.style.color = '#d97706';
+  function normalizeMrzLine(raw) {
+    let s = raw.replace(/[^A-Z0-9<]/g, '').trim();
+    s = s.replace(/[CLEK1<]{4,}$/, (m) => '<'.repeat(m.length));
+    return s;
+  }
+
+  function extractMrzLinesFromText(rawText) {
+    return rawText
+      .split('\n')
+      .map(normalizeMrzLine)
+      .filter(l => l.length >= 25 && (l.includes('<') || /[0-9OQDILZSB]{6}[0-9A-Z][MF<][0-9OQDILZSB]{6}/.test(l)));
+  }
+
+  async function runMrzOCR() {
+    const srcCanvas = document.getElementById('docCanvas');
+    if (!srcCanvas || srcCanvas.width === 0) return;
+
+    const badge = document.getElementById('ocrBadge');
+    badge.textContent = '⏳ Lettura MRZ...';
+    badge.style.color = '#d97706';
 
     try {
       const stripCanvas = document.createElement('canvas');
-      const cropY = Math.round(srcCanvas.height * 0.50);
+      const cropY = Math.round(srcCanvas.height * 0.58);
       const srcH = srcCanvas.height - cropY;
-      const scale = 2;
-      stripCanvas.width = srcCanvas.width * scale;
-      stripCanvas.height = srcH * scale;
+      const scale = 2.5;
+      stripCanvas.width = Math.round(srcCanvas.width * scale);
+      stripCanvas.height = Math.round(srcH * scale);
       const sCtx = stripCanvas.getContext('2d');
       sCtx.imageSmoothingEnabled = true;
       sCtx.drawImage(
@@ -638,12 +658,21 @@
       });
       let lines = extractMrzLinesFromText(res.data.text || '');
 
-      if (lines.length < 2) {
-        res = await Tesseract.recognize(srcCanvas, 'eng', {
+      if (lines.length < 3 && !(lines.length === 2 && lines.at(0).length >= 38)) {
+        const wideCanvas = document.createElement('canvas');
+        const wideY = Math.round(srcCanvas.height * 0.45);
+        const wideH = srcCanvas.height - wideY;
+        wideCanvas.width = srcCanvas.width * 2;
+        wideCanvas.height = wideH * 2;
+        const wCtx = wideCanvas.getContext('2d');
+        wCtx.drawImage(srcCanvas, 0, wideY, srcCanvas.width, wideH, 0, 0, wideCanvas.width, wideCanvas.height);
+
+        res = await Tesseract.recognize(wideCanvas, 'eng', {
           tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
           tessedit_pageseg_mode: '6'
         });
-        lines = extractMrzLinesFromText(res.data.text || '');
+        const wideLines = extractMrzLinesFromText(res.data.text || '');
+        if (wideLines.length > lines.length) lines = wideLines;
       }
 
       document.getElementById('mrzBox').value = lines.join('\n');
@@ -663,16 +692,29 @@
       setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
   }
+
   async function runFrontOCR() {
-    const canvas = document.getElementById('docCanvas');
-    if (!canvas || canvas.width === 0) return;
+    const srcCanvas = document.getElementById('docCanvas');
+    if (!srcCanvas || srcCanvas.width === 0) return;
 
     const badge = document.getElementById('ocrBadge');
     badge.textContent = '⏳ OCR Fronte...';
     badge.style.color = '#0284c7';
 
     try {
-      const res = await Tesseract.recognize(canvas, 'eng');
+      const workCanvas = document.createElement('canvas');
+      const scale = 2;
+      workCanvas.width = srcCanvas.width * scale;
+      workCanvas.height = srcCanvas.height * scale;
+      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      wCtx.imageSmoothingEnabled = true;
+      wCtx.drawImage(srcCanvas, 0, 0, workCanvas.width, workCanvas.height);
+
+      applyAdaptiveContrast(workCanvas, wCtx, true);
+
+      const res = await Tesseract.recognize(workCanvas, 'eng', {
+        tessedit_pageseg_mode: '6'
+      });
       const text = (res.data.text || '').toUpperCase();
       extractFrontFields(text);
       badge.textContent = '✅ Fronte Letto';
@@ -682,7 +724,7 @@
       badge.textContent = '⚠️ Fronte parziale';
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
-  }
+  }  
  function parseManualMRZ() {
     const lines = document.getElementById('mrzBox').value
       .split('\n')
