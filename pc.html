@@ -711,8 +711,105 @@
       badge.textContent = '⚠️ Fronte parziale';
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
-  }  
- function parseManualMRZ() {
+  }
+
+  function extractFrontFields(rawText) {
+    const lines = rawText.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const birthKnown = document.getElementById('fDataNascita').value.trim();
+    const expKnown = document.getElementById('fScadenzaDoc').value.trim();
+    const currYear = new Date().getFullYear();
+
+    const dateRegex = /\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g;
+    const dateMatches = Array.from(rawText.matchAll(dateRegex))
+      .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3));
+
+    let releaseDate = '';
+    for (let i = 0; i < lines.length; i++) {
+      if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION)/i.test(lines[i])) {
+        const block = (lines[i] + ' ' + (lines[i + 1] || ''));
+        const localDates = Array.from(block.matchAll(dateRegex)).map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3));
+        const cand = localDates.find(d => {
+          const y = parseInt(d.slice(6), 10);
+          return d !== birthKnown && d !== expKnown && y >= 2005 && y <= currYear;
+        });
+        if (cand) { releaseDate = cand; break; }
+      }
+    }
+    if (!releaseDate) {
+      releaseDate = dateMatches.find(d => {
+        const y = parseInt(d.slice(6), 10);
+        return d !== birthKnown && d !== expKnown && y >= 2005 && y <= currYear;
+      }) || '';
+    }
+    if (releaseDate && !document.getElementById('fDataRilascioDoc').value) {
+      fillField('fDataRilascioDoc', releaseDate, true);
+    }
+
+    if (!document.getElementById('fLuogoNascita').value) {
+      for (let i = 0; i < lines.length; i++) {
+        if (/(LUOGO.*NASCITA|PLACE.*BIRTH|LIEU.*NAISSANCE|GEBURTSORT)/i.test(lines[i])) {
+          let rawPlace = (lines[i + 1] || '');
+          rawPlace = rawPlace.replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](19|20)\d{2}\b.*/, '');
+          const val = rawPlace.replace(/[^A-Z\s\(\)\-']/g, '').replace(/\s+/g, ' ').trim();
+          if (val.length >= 2) { fillField('fLuogoNascita', val, true); break; }
+        }
+      }
+    }
+
+    if (!document.getElementById('fRilascioDoc').value) {
+      const comuneLine = lines.find(l => /(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY)/i.test(l));
+      if (comuneLine) {
+        const matchEnte = comuneLine.match(/(COMUNE\s+DI\s+[A-Z\s\-']+|MINISTERO\s+[A-Z\s\-']+|QUESTURA\s+DI\s+[A-Z\s\-']+)/i);
+        const cleanedEnte = (matchEnte ? matchEnte.at(1) : comuneLine)
+          .replace(/[^A-Z0-9\s\.\-']/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleanedEnte.length >= 5) {
+          fillField('fRilascioDoc', cleanedEnte, true);
+        }
+      }
+    }
+
+    if (!document.getElementById('fResidenza').value) {
+      let addr = '';
+      for (let i = 0; i < lines.length; i++) {
+        if (/(RESIDENZA|RESIDENCE|INDIRIZZO|ADDRESS|ADRESSE|WOHNORT)/i.test(lines[i])) {
+          addr = [lines[i + 1], lines[i + 2]]
+            .filter(l => l && !/(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE)/i.test(l))
+            .join(' ');
+          break;
+        }
+      }
+      if (!addr) {
+        const streetIdx = lines.findIndex(l => /\b(VIA|VIALE|CORSO|PIAZZA|STRADA|VICOLO|LARGO|LOCALITA|FRAZIONE|RUE|STREET|STRASSE|CALLE)\b/i.test(l));
+        if (streetIdx !== -1) {
+          const nextLine = lines[streetIdx + 1] || '';
+          const includeNext = nextLine && !/(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE)/i.test(nextLine);
+          addr = includeNext ? (lines[streetIdx] + ' ' + nextLine) : lines[streetIdx];
+        }
+      }
+      const cleanAddr = addr.replace(/[^A-Z0-9\s,\.\-\/']/g, '').replace(/\s+/g, ' ').trim();
+      if (cleanAddr.length >= 4) {
+        fillField('fResidenza', cleanAddr, true);
+      }
+    }
+
+    setBanner('🪪 Fronte elaborato! Controlla Data Rilascio e gli altri campi compilati.', '#dcfce7', '#16a34a', '#166534');
+  }
+
+  function parseManualMRZ() {
+    const lines = document.getElementById('mrzBox').value
+      .split('\n')
+      .map(normalizeMrzLine)
+      .filter(l => l.length >= 25);
+    parseMRZLines(lines);
+  }
+    const lines = document.getElementById('mrzBox').value
+      .split('\n')
+      .map(normalizeMrzLine)
+      .filter(l => l.length >= 25);
+    parseMRZLines(lines);
+  }
     const lines = document.getElementById('mrzBox').value
       .split('\n')
       .map(normalizeMrzLine)
