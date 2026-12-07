@@ -591,8 +591,21 @@
     badge.textContent = '⏳ OCR Fronte...';
     badge.style.color = '#0284c7';
 
-    try {
-      const res = await Tesseract.recognize(canvas, 'eng');
+        try {
+      const workCanvas = document.createElement('canvas');
+      const maxW = 1400;
+      const scale = canvas.width < maxW ? (maxW / canvas.width) : 1;
+      workCanvas.width = Math.round(canvas.width * scale);
+      workCanvas.height = Math.round(canvas.height * scale);
+      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      wCtx.imageSmoothingEnabled = true;
+      wCtx.drawImage(canvas, 0, 0, workCanvas.width, workCanvas.height);
+
+      applyAdaptiveContrast(workCanvas, wCtx, false);
+
+      const res = await Tesseract.recognize(workCanvas, 'eng', {
+        tessedit_pageseg_mode: '6'
+      });
       const text = (res.data.text || '').toUpperCase();
       extractFrontFields(text);
       badge.textContent = '✅ Fronte Letto';
@@ -603,7 +616,6 @@
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
   }
- 
     function extractMrzLinesFromText(rawText) {
     return rawText
       .split('\n')
