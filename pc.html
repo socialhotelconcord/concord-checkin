@@ -549,26 +549,7 @@
 
       document.getElementById('mrzBox').value = lines.join('\n');
 
-      if (lines.length >= 2) {
-        parseMRZLines(lines);
-        badge.textContent = '✅ MRZ Letta';
-        badge.style.color = '#16a34a';
-      } else {
-        badge.textContent = '⚠️ MRZ parziale';
-        badge.style.color = '#dc2626';
-        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box.', '#fef3c7', '#d97706', '#92400e');
-      }
-    } catch (err) {
-      console.error(err);
-      badge.textContent = '❌ Errore OCR';
-      setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
-    }
-  }
-  extractMrzLinesFromText
-
-      document.getElementById('mrzBox').value = lines.join('\n');
-
-      if (lines.length >= 2) {
+     if (lines.length >= 2) {
         parseMRZLines(lines);
         badge.textContent = '✅ MRZ Letta';
         badge.style.color = '#16a34a';
