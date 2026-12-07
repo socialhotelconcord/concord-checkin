@@ -564,6 +564,145 @@
       setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
   }
+   function extractMrzLinesFromText(rawText) {
+    return rawText
+      .split('\n')
+      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
+      .filter(l => l.length >= 26 && (l.includes('<') || /\d{6}[0-9A-Z][MF<]\d{6}/.test(l)));
+  }
+  async function runMrzOCR() {
+    const srcCanvas = document.getElementById('docCanvas');
+    if (!srcCanvas || srcCanvas.width === 0) return;
+
+    const badge = document.getElementById('ocrBadge');
+    badge.textContent = '⏳ Lettura MRZ...';
+    badge.style.color = '#d97706';
+
+    try {
+      const stripCanvas = document.createElement('canvas');
+      const cropY = Math.round(srcCanvas.height * 0.50);
+      const srcH = srcCanvas.height - cropY;
+      const scale = 2;
+      stripCanvas.width = srcCanvas.width * scale;
+      stripCanvas.height = srcH * scale;
+      const sCtx = stripCanvas.getContext('2d');
+      sCtx.imageSmoothingEnabled = true;
+      sCtx.drawImage(
+        srcCanvas, 0, cropY, srcCanvas.width, srcH,
+        0, 0, stripCanvas.width, stripCanvas.height
+      );
+
+      let res = await Tesseract.recognize(stripCanvas, 'eng', {
+        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+        tessedit_pageseg_mode: '6'
+      });
+      let lines = extractMrzLinesFromText(res.data.text || '');
+
+      if (lines.length < 2) {
+        res = await Tesseract.recognize(srcCanvas, 'eng', {
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+          tessedit_pageseg_mode: '6'
+        });
+        lines = extractMrzLinesFromText(res.data.text || '');
+      }
+
+      document.getElementById('mrzBox').value = lines.join('\n');
+
+      if (lines.length >= 2) {
+        parseMRZLines(lines);
+        badge.textContent = '✅ MRZ Letta';
+        badge.style.color = '#16a34a';
+      } else {
+        badge.textContent = '⚠️ MRZ parziale';
+        badge.style.color = '#dc2626';
+        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box.', '#fef3c7', '#d97706', '#92400e');
+      }
+    } catch (err) {
+      console.error(err);
+      badge.textContent = '❌ Errore OCR';
+      setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
+    }
+  }
+  async function runFrontOCR() {
+    const canvas = document.getElementById('docCanvas');
+    if (!canvas || canvas.width === 0) return;
+
+    const badge = document.getElementById('ocrBadge');
+    badge.textContent = '⏳ OCR Fronte...';
+    badge.style.color = '#0284c7';
+
+    try {
+      const res = await Tesseract.recognize(canvas, 'eng');
+      const text = (res.data.text || '').toUpperCase();
+      extractFrontFields(text);
+      badge.textContent = '✅ Fronte Letto';
+      badge.style.color = '#16a34a';
+    } catch (err) {
+      console.error(err);
+      badge.textContent = '⚠️ Fronte parziale';
+      setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
+    }
+  }
+ 
+    function extractMrzLinesFromText(rawText) {
+    return rawText
+      .split('\n')
+      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
+      .filter(l => l.length >= 26 && (l.includes('<') || /\d{6}[0-9A-Z][MF<]\d{6}/.test(l)));
+  }
+  async function runMrzOCR() {
+    const srcCanvas = document.getElementById('docCanvas');
+    if (!srcCanvas || srcCanvas.width === 0) return;
+
+    const badge = document.getElementById('ocrBadge');
+    badge.textContent = '⏳ Lettura MRZ...';
+    badge.style.color = '#d97706';
+
+    try {
+      const stripCanvas = document.createElement('canvas');
+      const cropY = Math.round(srcCanvas.height * 0.50);
+      const srcH = srcCanvas.height - cropY;
+      const scale = 2;
+      stripCanvas.width = srcCanvas.width * scale;
+      stripCanvas.height = srcH * scale;
+      const sCtx = stripCanvas.getContext('2d');
+      sCtx.imageSmoothingEnabled = true;
+      sCtx.drawImage(
+        srcCanvas, 0, cropY, srcCanvas.width, srcH,
+        0, 0, stripCanvas.width, stripCanvas.height
+      );
+
+      let res = await Tesseract.recognize(stripCanvas, 'eng', {
+        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+        tessedit_pageseg_mode: '6'
+      });
+      let lines = extractMrzLinesFromText(res.data.text || '');
+
+      if (lines.length < 2) {
+        res = await Tesseract.recognize(srcCanvas, 'eng', {
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+          tessedit_pageseg_mode: '6'
+        });
+        lines = extractMrzLinesFromText(res.data.text || '');
+      }
+
+      document.getElementById('mrzBox').value = lines.join('\n');
+
+      if (lines.length >= 2) {
+        parseMRZLines(lines);
+        badge.textContent = '✅ MRZ Letta';
+        badge.style.color = '#16a34a';
+      } else {
+        badge.textContent = '⚠️ MRZ parziale';
+        badge.style.color = '#dc2626';
+        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box.', '#fef3c7', '#d97706', '#92400e');
+      }
+    } catch (err) {
+      console.error(err);
+      badge.textContent = '❌ Errore OCR';
+      setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
+    }
+  }
   async function runFrontOCR() {
     const canvas = document.getElementById('docCanvas');
     if (!canvas || canvas.width === 0) return;
@@ -585,63 +724,6 @@
     }
   }
 
-  function extractFrontFields(rawText) {
-    const lines = rawText.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    const birthKnown = document.getElementById('fDataNascita').value.trim();
-    const expKnown = document.getElementById('fScadenzaDoc').value.trim();
-
-             const dateMatches = Array.from(rawText.matchAll(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g))
-      .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3));
-
-    let releaseDate = '';
-    for (let i = 0; i < lines.length; i++) {
-      if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION)/i.test(lines[i])) {
-        const block = (lines[i] + ' ' + (lines[i + 1] || ''));
-        const m = block.match(/\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](20\d{2})\b/);
-         if (m) {
-          const cand = m.at(1) + '/' + m.at(2) + '/' + m.at(3);
-          if (cand !== birthKnown && cand !== expKnown) { releaseDate = cand; break; }
-        }
-      }
-    }
-    if (!releaseDate) {
-      const currYear = new Date().getFullYear();
-      releaseDate = dateMatches.find(d => {
-        const y = parseInt(d.slice(6), 10);
-        return d !== birthKnown && d !== expKnown && y >= 2005 && y <= currYear;
-      }) || '';
-    }
-    if (releaseDate && !document.getElementById('fDataRilascioDoc').value) {
-      fillField('fDataRilascioDoc', releaseDate, true);
-    }
-
-    if (!document.getElementById('fLuogoNascita').value) {
-      for (let i = 0; i < lines.length; i++) {
-        if (/(LUOGO DI NASCITA|PLACE OF BIRTH|LIEU DE NAISSANCE|GEBURTSORT)/i.test(lines[i])) {
-          const val = (lines[i + 1] || '').replace(/[^A-Z\s\(\)\-']/g, '').trim();
-          if (val.length >= 2) { fillField('fLuogoNascita', val, true); break; }
-        }
-      }
-    }
-
-    if (!document.getElementById('fRilascioDoc').value) {
-      const comuneLine = lines.find(l => /(COMUNE DI|MINISTERO|QUESTURA|PREFECTURE|STADT)/i.test(l));
-      if (comuneLine) {
-        fillField('fRilascioDoc', comuneLine.replace(/[^A-Z0-9\s\.\-']/g, '').trim(), true);
-      }
-    }
-
-    if (!document.getElementById('fResidenza').value) {
-      for (let i = 0; i < lines.length; i++) {
-        if (/(RESIDENZA|INDIRIZZO|ADDRESS|ADRESSE|WOHNORT)/i.test(lines[i])) {
-          const val = [lines[i + 1], lines[i + 2]].filter(Boolean).join(' ').replace(/[^A-Z0-9\s,\.\-\/']/g, '').trim();
-          if (val.length >= 4) { fillField('fResidenza', val, true); break; }
-        }
-      }
-    }
-
-    setBanner('🪪 Fronte elaborato! Controlla Data Rilascio e gli altri campi compilati.', '#dcfce7', '#16a34a', '#166534');
-  }
   function parseManualMRZ() {
     const lines = document.getElementById('mrzBox').value
       .split('\n')
@@ -746,9 +828,15 @@
       const expDate = parseMRZDate(expCheck.value, true);
       const nat = fixLetters(l2.slice(15, 18)).replace(/</g, '');
 
+      const cleanTd1Name = (str) => fixLetters(str || '')
+        .replace(/</g, ' ')
+        .replace(/\b[CLK]{3,}\b/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
       const nameParts = l3.split('<<');
-      const cognome = fixLetters(nameParts.at(0) || '').replace(/</g, ' ').trim();
-      const nome = fixLetters(nameParts.at(1) || '').replace(/</g, ' ').trim();
+      const cognome = cleanTd1Name(nameParts.at(0));
+      const nome = cleanTd1Name(nameParts.slice(1).join(' '));
 
       document.getElementById('fTipoDoc').value = docType;
       fillField('fCognome', cognome, true);
