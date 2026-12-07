@@ -591,17 +591,11 @@
       extractFrontFields(text);
       badge.textContent = '✅ Fronte Letto';
       badge.style.color = '#16a34a';
-    } catch (err) {
+       } catch (err) {
       console.error(err);
       badge.textContent = '⚠️ Fronte parziale';
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
-  }
-    function extractMrzLinesFromText(rawText) {
-    return rawText
-      .split('\n')
-      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
-      .filter(l => l.length >= 26 && (l.includes('<') || /\d{6}[0-9A-Z][MF<]\d{6}/.test(l)));
   }
   async function runMrzOCR() {
     const srcCanvas = document.getElementById('docCanvas');
