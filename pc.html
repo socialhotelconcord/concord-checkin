@@ -564,47 +564,7 @@
       setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
   }
-   function extractMrzLinesFromText(rawText) {
-    return rawText
-      .split('\n')
-      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
-      .filter(l => l.length >= 26 && (l.includes('<') || /\d{6}[0-9A-Z][MF<]\d{6}/.test(l)));
-  }
-  async function runMrzOCR() {
-    const srcCanvas = document.getElementById('docCanvas');
-    if (!srcCanvas || srcCanvas.width === 0) return;
-
-    const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ Lettura MRZ...';
-    badge.style.color = '#d97706';
-
-    try {
-      const stripCanvas = document.createElement('canvas');
-      const cropY = Math.round(srcCanvas.height * 0.50);
-      const srcH = srcCanvas.height - cropY;
-      const scale = 2;
-      stripCanvas.width = srcCanvas.width * scale;
-      stripCanvas.height = srcH * scale;
-      const sCtx = stripCanvas.getContext('2d');
-      sCtx.imageSmoothingEnabled = true;
-      sCtx.drawImage(
-        srcCanvas, 0, cropY, srcCanvas.width, srcH,
-        0, 0, stripCanvas.width, stripCanvas.height
-      );
-
-      let res = await Tesseract.recognize(stripCanvas, 'eng', {
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-        tessedit_pageseg_mode: '6'
-      });
-      let lines = extractMrzLinesFromText(res.data.text || '');
-
-      if (lines.length < 2) {
-        res = await Tesseract.recognize(srcCanvas, 'eng', {
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-          tessedit_pageseg_mode: '6'
-        });
-        lines = extractMrzLinesFromText(res.data.text || '');
-      }
+  extractMrzLinesFromText
 
       document.getElementById('mrzBox').value = lines.join('\n');
 
@@ -723,15 +683,13 @@
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
   }
-
-  function parseManualMRZ() {
+ function parseManualMRZ() {
     const lines = document.getElementById('mrzBox').value
       .split('\n')
-      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
+      .map(normalizeMrzLine)
       .filter(l => l.length >= 25);
     parseMRZLines(lines);
   }
-
   function fixDigits(str) {
     return str.replace(/O/g, '0').replace(/Q/g, '0').replace(/D/g, '0')
               .replace(/I/g, '1').replace(/L/g, '1')
@@ -807,16 +765,21 @@
       el.classList.add('check-needed');
     }
   }
-
-  function parseMRZLines(lines) {
+    function parseMRZLines(lines) {
     if (lines.length < 2) return;
 
+    // Se è una CIE/ID (riga 1 inizia per C< o I< o A< ed è corta <= 35 car.) ma manca una riga, non trattarla come Passaporto!
+    const looksLikeTd1 = lines.at(0).length <= 35 && /^(C<|I<|A<)/.test(lines.at(0));
+    if (looksLikeTd1 && lines.length < 3) {
+      setBanner('⚠️ Rilevate solo 2 righe su 3 della CIE (manca la riga centrale). Clicca "Rileggi Lato" o "Contrasto".', '#fef3c7', '#d97706', '#92400e');
+      return;
+    }
     // FORMATO TD1 (3 righe da 30 caratteri - CIE Italiana / ID Card Europea)
-    if (lines.length >= 3 && lines.at(0).length <= 34) {
+    if (lines.length >= 3 && lines.at(0).length <= 35) {
       const l1 = lines.at(lines.length - 3).padEnd(30, '<');
       const l2 = lines.at(lines.length - 2).padEnd(30, '<');
       const l3 = lines.at(lines.length - 1).padEnd(30, '<');
-
+  
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
       const docCheck = verifyOrHealDocNum(l1.slice(5, 14), l1.slice(14, 15));
       const birthCheck = verifyOrHealDigits(l2.slice(0, 6), l2.slice(6, 7));
