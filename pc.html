@@ -248,11 +248,9 @@
   let guests = JSON.parse(localStorage.getItem('concord_guests_v1') || '[]');
   let eventSource = null;
   let lastMsgId = null;
-
   document.getElementById('pcTermSelect').value = currentTerm;
   document.getElementById('fArrivo').value = new Date().toISOString().slice(0, 10);
-  renderGuestTable();
-
+  
   function setBanner(msg, bg = '#e0f2fe', border = '#0284c7', color = '#0369a1') {
     const b = document.getElementById('statusBanner');
     b.textContent = msg;
@@ -1134,9 +1132,8 @@
     XLSX.writeFile(wb, 'Import_Ospiti_protel_' + today + '.xlsx');
   }
   }
-
+  renderGuestTable();
   startListening();
-</script>
 </script>
 </body>
 </html>
