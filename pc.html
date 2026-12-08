@@ -176,11 +176,15 @@
       </div>
       <div class="field"><label>Numero Documento *</label><input id="fNumDoc" type="text"></div>
       <div class="field highlight-release"><label>📅 Data Rilascio Doc. *</label><input id="fDataRilascioDoc" type="text" placeholder="GG/MM/AAAA"></div>
-
+     
       <div class="field"><label>Scadenza Documento *</label><input id="fScadenzaDoc" type="text" placeholder="GG/MM/AAAA"></div>
       <div class="field"><label>Luogo / Ente Rilascio Doc.</label><input id="fRilascioDoc" type="text" placeholder="es. COMUNE DI TORINO"></div>
-      <div class="field"><label>Indirizzo / Residenza</label><input id="fResidenza" type="text" placeholder="Via, CAP, Città"></div>
+      <div class="field"><label>Paese di Nascita</label><input id="fPaeseNascita" type="text" placeholder="es. Italia"></div>
 
+      <div class="field"><label>Stato Residenza</label><input id="fStatoResidenza" type="text" placeholder="es. Italia"></div>
+      <div class="field"><label>Città di Residenza (Col. 21)</label><input id="fCittaResidenza" type="text" placeholder="es. TORINO"></div>
+      <div class="field"><label>Via / Indirizzo (Col. 22)</label><input id="fViaResidenza" type="text" placeholder="es. VIA ROMA 10"></div>
+     
       <div class="field">
         <label>Tipo Alloggiato (Alloggiati Web)</label>
         <select id="fTipoOspite">
@@ -803,15 +807,14 @@
             .replace(/\s+/g, ' ')
             .trim();
           if (cleanedEnte.length >= 4) {
-            fillField('fRilascioDoc', cleanedEnte, true);
+           ('fRilascioDoc', cleanedEnte, true);
             break;
           }
         }
       }
     }
-
-       if (!document.getElementById('fResidenza').value) {
-      const stopWords = /(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE|CODICE|FISCALE|ESTREMI|ATTO|NASCITA)/i;
+    if (!document.getElementById('fCittaResidenza').value && !document.getElementById('fViaResidenza').value) {
+      const stopWords = /(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE|CODICE|FISCALE|ESTREMI|ATTO|NASCITA)/i;    
       let rawAddrLines = [];
 
       for (let i = 0; i < lines.length; i++) {
@@ -848,9 +851,27 @@
         .map(p => p.replace(/[^A-Z0-9\s,\.\-\/\(\)']/g, '').replace(/\s+/g, ' ').trim())
         .filter(p => p.length >= 3);
 
-      const cleanAddr = cleanedParts.join(' - ');
-      if (cleanAddr.length >= 4) {
-        fillField('fResidenza', cleanAddr, true);
+            if (cleanedParts.length > 0) {
+        let viaPart = '';
+        let cittaPart = '';
+        const streetRx = /\b(VIA|VIALE|CORSO|PIAZZA|PIAZZALE|STRADA|VICOLO|LARGO|CONTRADA|LOCALITA|FRAZIONE|RUE|AVENUE|BOULEVARD|STREET|ROAD|STRASSE|PLATZ|CALLE|AVENIDA)\b/i;
+
+        for (const part of cleanedParts) {
+          if (streetRx.test(part) && !viaPart) {
+            viaPart = part;
+          } else if (!cittaPart) {
+            cittaPart = part.replace(/\b\d{5}\b/g, '').replace(/\([A-Z]{2}\)/g, '').replace(/\s+/g, ' ').trim();
+          }
+        }
+        if (!viaPart && cleanedParts.length === 1) {
+          viaPart = cleanedParts.at(0);
+        }
+        if (cittaPart && !document.getElementById('fCittaResidenza').value) {
+          fillField('fCittaResidenza', cittaPart, true);
+        }
+        if (viaPart && !document.getElementById('fViaResidenza').value) {
+          fillField('fViaResidenza', viaPart, true);
+        }
       }
     }
 
@@ -945,7 +966,7 @@
     return `${dd}/${mm}/${yyyy}`;
   }
 
-  function fillField(id, val, isAuto = true) {
+  function(id, val, isAuto = true) {
     const el = document.getElementById(id);
     el.value = val || '';
     el.classList.remove('auto-filled', 'check-needed');
@@ -1005,18 +1026,25 @@
       }
 
       document.getElementById('fTipoDoc').value = docType;
-      fillField('fCognome', cognome, true);
+     ('fCognome', cognome, true);
       fillField('fNome', nome, true);
       document.getElementById('fSesso').value = sex;
       fillField('fDataNascita', birthDate, birthCheck.valid);
-      fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+           fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+      const pInfoTd1 = mapIsoToProtel(nat);
+      if (pInfoTd1.stato) {
+        if (!document.getElementById('fPaeseNascita').value) fillField('fPaeseNascita', pInfoTd1.stato, true);
+        if (!document.getElementById('fStatoResidenza').value) fillField('fStatoResidenza', pInfoTd1.stato, true);
+      }
       fillField('fNumDoc', finalDocNum, finalDocValid);
       fillField('fScadenzaDoc', expDate, expCheck.valid);     
       fillField('fDataRilascioDoc', document.getElementById('fDataRilascioDoc').value, false);
       fillField('fLuogoNascita', document.getElementById('fLuogoNascita').value, false);
-      fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
-      fillField('fResidenza', document.getElementById('fResidenza').value, false);
-
+            fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
+      fillField('fPaeseNascita', document.getElementById('fPaeseNascita').value, false);
+      fillField('fStatoResidenza', document.getElementById('fStatoResidenza').value, false);
+      fillField('fCittaResidenza', document.getElementById('fCittaResidenza').value, false);
+      fillField('fViaResidenza', document.getElementById('fViaResidenza').value, false);
       const allValid = docCheck.valid && birthCheck.valid && expCheck.valid;
       setBanner(
         allValid
@@ -1085,7 +1113,12 @@
     fillField('fNome', nome, true);
     document.getElementById('fSesso').value = sex;
     fillField('fDataNascita', parseMRZDate(birthCheck.value, false), birthCheck.valid);
-    fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+        fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+    const pInfoTd3 = mapIsoToProtel(nat);
+    if (pInfoTd3.stato) {
+      if (!document.getElementById('fPaeseNascita').value) fillField('fPaeseNascita', pInfoTd3.stato, true);
+      if (!document.getElementById('fStatoResidenza').value) fillField('fStatoResidenza', pInfoTd3.stato, true);
+    }
     fillField('fNumDoc', docCheck.value, docCheck.valid);
     fillField('fScadenzaDoc', parseMRZDate(expCheck.value, true), expCheck.valid);
     fillField('fDataRilascioDoc', document.getElementById('fDataRilascioDoc').value, false);
@@ -1125,7 +1158,10 @@
       DataRilascioDocumento: document.getElementById('fDataRilascioDoc').value.trim(),
       ScadenzaDocumento: document.getElementById('fScadenzaDoc').value.trim(),
       LuogoRilascio: document.getElementById('fRilascioDoc').value.trim().toUpperCase(),
-      Residenza: document.getElementById('fResidenza').value.trim().toUpperCase(),
+      PaeseNascita: document.getElementById('fPaeseNascita').value.trim(),
+      StatoResidenza: document.getElementById('fStatoResidenza').value.trim(),
+      CittaResidenza: document.getElementById('fCittaResidenza').value.trim().toUpperCase(),
+      ViaResidenza: document.getElementById('fViaResidenza').value.trim().toUpperCase(),
       DataArrivo: document.getElementById('fArrivo').value,
       Notti: document.getElementById('fNotti').value
     };
@@ -1141,8 +1177,9 @@
   function resetForm() {
     [
       'fCognome', 'fNome', 'fDataNascita', 'fLuogoNascita', 'fCittadinanza',
-      'fNumDoc', 'fDataRilascioDoc', 'fScadenzaDoc', 'fRilascioDoc', 'fResidenza', 'fCamera'
-    ].forEach(id => {
+      'fNumDoc', 'fDataRilascioDoc', 'fScadenzaDoc', 'fRilascioDoc',
+      'fPaeseNascita', 'fStatoResidenza', 'fCittaResidenza', 'fViaResidenza', 'fCamera'
+    ].forEach(id => {    
       const el = document.getElementById(id);
       el.value = '';
       el.classList.remove('auto-filled', 'check-needed');
@@ -1200,48 +1237,48 @@
       USA: { naz: 'Statunitense', stato: 'Stati Uniti d\'America', lingua: 'Inglese' },
       AUT: { naz: 'Austriaco', stato: 'Austria', lingua: 'Tedesco' },
       BEL: { naz: 'Belga', stato: 'Belgio', lingua: 'Francese' },
-      NLD: { naz: 'Olandese', stato: 'Paesi Bassi', lingua: 'Olandese' },
+      NLD: { naz: 'Olandese', stato: 'Paesi Bassi', lingua: 'Inglese' },
       PRT: { naz: 'Portoghese', stato: 'Portogallo', lingua: 'Portoghese' },
-      POL: { naz: 'Polacco', stato: 'Polonia', lingua: 'Polacco' },
-      ROU: { naz: 'Rumeno', stato: 'Romania', lingua: 'Rumeno' },
-      RUS: { naz: 'Russo', stato: 'Russia', lingua: 'Russo' },
-      UKR: { naz: 'Ucraino', stato: 'Ucraina', lingua: 'Ucraino' },
-      GRC: { naz: 'Greco', stato: 'Grecia', lingua: 'Greco' },
-      TUR: { naz: 'Turco', stato: 'Turchia', lingua: 'Turco' },
-      SWE: { naz: 'Svedese', stato: 'Svezia', lingua: 'Svedese' },
-      NOR: { naz: 'Norvegese', stato: 'Norvegia', lingua: 'Norvegese' },
-      DNK: { naz: 'Danese', stato: 'Danimarca', lingua: 'Danese' },
-      FIN: { naz: 'Finlandese', stato: 'Finlandia', lingua: 'Finlandese' },
+      POL: { naz: 'Polacco', stato: 'Polonia', lingua: 'Inglese' },
+      ROU: { naz: 'Rumeno', stato: 'Romania', lingua: 'Inglese' },
+      RUS: { naz: 'Russo', stato: 'Russia', lingua: 'Inglese' },
+      UKR: { naz: 'Ucraino', stato: 'Ucraina', lingua: 'Inglese' },
+      GRC: { naz: 'Greco', stato: 'Grecia', lingua: 'Inglese' },
+      TUR: { naz: 'Turco', stato: 'Turchia', lingua: 'Inglese' },
+      SWE: { naz: 'Svedese', stato: 'Svezia', lingua: 'Inglese' },
+      NOR: { naz: 'Norvegese', stato: 'Norvegia', lingua: 'Inglese' },
+      DNK: { naz: 'Danese', stato: 'Danimarca', lingua: 'Inglese' },
+      FIN: { naz: 'Finlandese', stato: 'Finlandia', lingua: 'Inglese' },
       IRL: { naz: 'Irlandese', stato: 'Irlanda', lingua: 'Inglese' },
       LUX: { naz: 'Lussemburghese', stato: 'Lussemburgo', lingua: 'Francese' },
       MCO: { naz: 'Monegasco', stato: 'Monaco', lingua: 'Francese' },
       SMR: { naz: 'Sammarinese', stato: 'San Marino', lingua: 'Italiano' },
       VAT: { naz: 'Italiano', stato: 'Città del Vaticano - Santa Sede', lingua: 'Italiano' },
       MLT: { naz: 'Maltese', stato: 'Malta', lingua: 'Inglese' },
-      CYP: { naz: 'Cipriota', stato: 'Cipro', lingua: 'Greco' },
-      HRV: { naz: 'Croato', stato: 'Croazia', lingua: 'Croato' },
-      SVN: { naz: 'Sloveno', stato: 'Slovenia', lingua: 'Sloveno' },
-      HUN: { naz: 'Ungherese', stato: 'Ungheria', lingua: 'Ungherese' },
-      CZE: { naz: 'Ceco', stato: 'Repubblica Ceca', lingua: 'Ceco' },
-      SVK: { naz: 'Slovacco', stato: 'Slovacchia', lingua: 'Slovacco' },
-      BGR: { naz: 'Bulgaro', stato: 'Bulgaria', lingua: 'Bulgaro' },
-      SRB: { naz: 'Serbo', stato: 'Serbia', lingua: 'Serbo' },
-      BIH: { naz: 'Bosniaco', stato: 'Bosnia ed Erzegovina', lingua: 'Croato' },
-      MNE: { naz: 'Montenegrino', stato: 'Montenegro', lingua: 'Montenegrin' },
-      ALB: { naz: 'Albanese', stato: 'Albania', lingua: 'Albanese' },
-      MKD: { naz: 'Macedone', stato: 'Macedonia', lingua: 'Macedone' },
-      LTU: { naz: 'Lituano', stato: 'Lituania', lingua: 'Lituano' },
-      LVA: { naz: 'Lettone', stato: 'Lettonia', lingua: 'Lettone' },
-      EST: { naz: 'Estone', stato: 'Estonia', lingua: 'Estone' },
-      ISL: { naz: 'Islandese', stato: 'Islanda', lingua: 'Islandese' },
-      AND: { naz: 'Andorrano', stato: 'Andorra', lingua: 'Catalano' },
+      CYP: { naz: 'Cipriota', stato: 'Cipro', lingua: 'Inglese' },
+      HRV: { naz: 'Croato', stato: 'Croazia', lingua: 'Inglese' },
+      SVN: { naz: 'Sloveno', stato: 'Slovenia', lingua: 'Inglese' },
+      HUN: { naz: 'Ungherese', stato: 'Ungheria', lingua: 'Inglese' },
+      CZE: { naz: 'Ceco', stato: 'Repubblica Ceca', lingua: 'Inglese' },
+      SVK: { naz: 'Slovacco', stato: 'Slovacchia', lingua: 'Inglese' },
+      BGR: { naz: 'Bulgaro', stato: 'Bulgaria', lingua: 'Inglese' },
+      SRB: { naz: 'Serbo', stato: 'Serbia', lingua: 'Inglese' },
+      BIH: { naz: 'Bosniaco', stato: 'Bosnia ed Erzegovina', lingua: 'Inglese' },
+      MNE: { naz: 'Montenegrino', stato: 'Montenegro', lingua: 'Inglese' },
+      ALB: { naz: 'Albanese', stato: 'Albania', lingua: 'Inglese' },
+      MKD: { naz: 'Macedone', stato: 'Macedonia', lingua: 'Inglese' },
+      LTU: { naz: 'Lituano', stato: 'Lituania', lingua: 'Inglese' },
+      LVA: { naz: 'Lettone', stato: 'Lettonia', lingua: 'Inglese' },
+      EST: { naz: 'Estone', stato: 'Estonia', lingua: 'Inglese' },
+      ISL: { naz: 'Islandese', stato: 'Islanda', lingua: 'Inglese' },
+      AND: { naz: 'Andorrano', stato: 'Andorra', lingua: 'Spagnolo' },
       LIE: { naz: 'Liechtensteinese', stato: 'Liechtenstein', lingua: 'Tedesco' },
-      MDA: { naz: 'Moldavo', stato: 'Moldavia', lingua: 'Rumeno' },
-      BLR: { naz: 'Bielorusso', stato: 'Bielorussia', lingua: 'Bielorusso' },
-      GEO: { naz: 'Georgiano', stato: 'Georgia', lingua: 'Georgiano' },
-      ARM: { naz: 'Armeno', stato: 'Armenia', lingua: 'Armeno' },
-      AZE: { naz: 'Azero', stato: 'Azerbaigian', lingua: 'Azero' },
-      CAN: { naz: 'Canadese', stato: 'Canada', lingua: 'Canadian English' },
+      MDA: { naz: 'Moldavo', stato: 'Moldavia', lingua: 'Inglese' },
+      BLR: { naz: 'Bielorusso', stato: 'Bielorussia', lingua: 'Inglese' },
+      GEO: { naz: 'Georgiano', stato: 'Georgia', lingua: 'Inglese' },
+      ARM: { naz: 'Armeno', stato: 'Armenia', lingua: 'Inglese' },
+      AZE: { naz: 'Azero', stato: 'Azerbaigian', lingua: 'Inglese' },
+      CAN: { naz: 'Canadese', stato: 'Canada', lingua: 'Inglese' },
       MEX: { naz: 'Messicano', stato: 'Messico', lingua: 'Spagnolo' },
       BRA: { naz: 'Brasiliano', stato: 'Brasile', lingua: 'Portoghese' },
       ARG: { naz: 'Argentino', stato: 'Argentina', lingua: 'Spagnolo' },
@@ -1251,27 +1288,27 @@
       VEN: { naz: 'Venezuelano', stato: 'Venezuela', lingua: 'Spagnolo' },
       AUS: { naz: 'Australiano', stato: 'Australia', lingua: 'Inglese' },
       NZL: { naz: 'Neozelandese', stato: 'Nuova Zelanda', lingua: 'Inglese' },
-      CHN: { naz: 'Cinese', stato: 'Cina', lingua: 'Cinese' },
-      HKG: { naz: 'Hong Kong', stato: 'Hong Kong', lingua: 'Chinese (Traditional)' },
-      TWN: { naz: 'Taiwanese', stato: 'Taiwan', lingua: 'Chinese (Traditional)' },
-      JPN: { naz: 'Giapponese', stato: 'Giappone', lingua: 'Giapponese' },
-      KOR: { naz: 'Sudcoreano', stato: 'Corea del Sud', lingua: 'Coreano' },
-      IND: { naz: 'Indiano', stato: 'India', lingua: 'Hindi' },
-      THA: { naz: 'Tailandese', stato: 'Thailandia', lingua: 'Tailandese' },
-      VNM: { naz: 'Vietnamita', stato: 'Vietnam', lingua: 'Vietnamita' },
+      CHN: { naz: 'Cinese', stato: 'Cina', lingua: 'Inglese' },
+      HKG: { naz: 'Hong Kong', stato: 'Hong Kong', lingua: 'Inglese' },
+      TWN: { naz: 'Taiwanese', stato: 'Taiwan', lingua: 'Inglese' },
+      JPN: { naz: 'Giapponese', stato: 'Giappone', lingua: 'Inglese' },
+      KOR: { naz: 'Sudcoreano', stato: 'Corea del Sud', lingua: 'Inglese' },
+      IND: { naz: 'Indiano', stato: 'India', lingua: 'Inglese' },
+      THA: { naz: 'Tailandese', stato: 'Thailandia', lingua: 'Inglese' },
+      VNM: { naz: 'Vietnamita', stato: 'Vietnam', lingua: 'Inglese' },
       PHL: { naz: 'Filippino', stato: 'Filippine', lingua: 'Inglese' },
-      IDN: { naz: 'Indonesiano', stato: 'Indonesia', lingua: 'Indonesiano' },
-      MYS: { naz: 'Malaysiano', stato: 'Malesia', lingua: 'Malese' },
+      IDN: { naz: 'Indonesiano', stato: 'Indonesia', lingua: 'Inglese' },
+      MYS: { naz: 'Malaysiano', stato: 'Malesia', lingua: 'Inglese' },
       SGP: { naz: 'Singaporiano', stato: 'Singapore', lingua: 'Inglese' },
-      ARE: { naz: 'Emiratino', stato: 'Emirati Arabi Uniti', lingua: 'Arabo' },
-      SAU: { naz: 'Saudita', stato: 'Arabia Saudita', lingua: 'Arabo' },
-      QAT: { naz: 'Qatariota', stato: 'Qatar', lingua: 'Arabo' },
-      KWT: { naz: 'Kuwaitiano', stato: 'Kuwait', lingua: 'Arabo' },
-      ISR: { naz: 'Israeliano', stato: 'Israele', lingua: 'Ebraico' },
-      EGY: { naz: 'Egiziano', stato: 'Egitto', lingua: 'Arabic (Egypt)' },
-      MAR: { naz: 'Marocchino', stato: 'Marocco', lingua: 'Arabo' },
-      TUN: { naz: 'Tunisino', stato: 'Tunisia', lingua: 'Arabo' },
-      DZA: { naz: 'Algerino', stato: 'Algeria', lingua: 'Arabo' },
+      ARE: { naz: 'Emiratino', stato: 'Emirati Arabi Uniti', lingua: 'Inglese' },
+      SAU: { naz: 'Saudita', stato: 'Arabia Saudita', lingua: 'Inglese' },
+      QAT: { naz: 'Qatariota', stato: 'Qatar', lingua: 'Inglese' },
+      KWT: { naz: 'Kuwaitiano', stato: 'Kuwait', lingua: 'Inglese' },
+      ISR: { naz: 'Israeliano', stato: 'Israele', lingua: 'Inglese' },
+      EGY: { naz: 'Egiziano', stato: 'Egitto', lingua: 'Inglese' },
+      MAR: { naz: 'Marocchino', stato: 'Marocco', lingua: 'Francese' },
+      TUN: { naz: 'Tunisino', stato: 'Tunisia', lingua: 'Francese' },
+      DZA: { naz: 'Algerino', stato: 'Algeria', lingua: 'Francese' },
       ZAF: { naz: 'Sudafricano', stato: 'Sudafrica', lingua: 'Inglese' }
     };
     return map[iso3] || { naz: iso3, stato: '', lingua: 'Inglese' };
@@ -1328,8 +1365,8 @@
         Salutazione: salutProtel,
         Sesso: sessoProtel,
         'Data di nascita': nascitaIso,
-        'Place of Birth': g.LuogoNascita || '',
-        'Country of Birth': pInfo.stato,
+               'Place of Birth': g.LuogoNascita || '',
+        'Country of Birth': g.PaeseNascita || pInfo.stato,
         Nazionalità: pInfo.naz,
         Lingua: pInfo.lingua,
         'Tipo Documento': tipoDocProtel,
@@ -1338,8 +1375,9 @@
         'Data Rilascio': g.DataRilascioDocumento || '',
         'Ente Rilascio': g.LuogoRilascio || '',
         Scadenza: g.ScadenzaDocumento || '',
-        'Stato Residenza': pInfo.stato,
-        'Città / Indirizzo': g.Residenza || '',
+        'Stato Residenza': g.StatoResidenza || pInfo.stato,
+        'Città Residenza': g.CittaResidenza || '',
+        'Via Residenza': g.ViaResidenza || '',
         Arrivo: g.DataArrivo || '',
         Partenza: partenzaIso
       });
@@ -1365,12 +1403,12 @@
         'Salut.': salutProtel,
         'Sesso': sessoProtel,
         'E-mail': '',
-        'Stato': pInfo.stato,
-        'Città': '',
-        'Via': g.Residenza || '',
+        'Stato': g.StatoResidenza || pInfo.stato,
+        'Città': g.CittaResidenza || '',
+        'Via': g.ViaResidenza || '',
         'Data di nascita': nascitaIso,
         'Place of Birth': g.LuogoNascita || '',
-        'Country of Birth': pInfo.stato,
+        'Country of Birth': g.PaeseNascita || pInfo.stato,        
         'Lingua': pInfo.lingua,
         'Nazionalità': pInfo.naz,
         'Tipo Documento': tipoDocProtel,
