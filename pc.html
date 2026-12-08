@@ -604,13 +604,7 @@
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
   }
-  async function runMrzOCR() {
-    const srcCanvas = document.getElementById('docCanvas');
-    if (!srcCanvas || srcCanvas.width === 0) return;
-
-    const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ Lettura MRZ...';
-    badge.style.color = '#d97706';
+  
   function normalizeMrzLine(raw) {
     let s = raw.replace(/[^A-Z0-9<]/g, '').trim();
     s = s.replace(/[CLEK1<]{4,}$/, (m) => '<'.repeat(m.length));
