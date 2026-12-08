@@ -803,26 +803,13 @@
 
     setBanner('🪪 Fronte elaborato! Controlla Data Rilascio e gli altri campi compilati.', '#dcfce7', '#16a34a', '#166534');
   }
-
   function parseManualMRZ() {
     const lines = document.getElementById('mrzBox').value
       .split('\n')
       .map(normalizeMrzLine)
       .filter(l => l.length >= 25);
     parseMRZLines(lines);
-  }
-    const lines = document.getElementById('mrzBox').value
-      .split('\n')
-      .map(normalizeMrzLine)
-      .filter(l => l.length >= 25);
-    parseMRZLines(lines);
-  }
-    const lines = document.getElementById('mrzBox').value
-      .split('\n')
-      .map(normalizeMrzLine)
-      .filter(l => l.length >= 25);
-    parseMRZLines(lines);
-  }
+  }    
   function fixDigits(str) {
     return str.replace(/O/g, '0').replace(/Q/g, '0').replace(/D/g, '0')
               .replace(/I/g, '1').replace(/L/g, '1')
