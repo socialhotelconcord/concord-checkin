@@ -957,6 +957,16 @@
       }
       const cognome = cleanTd1Name(nameParts.at(0));
       const nome = cleanTd1Name(nameParts.slice(1).join(' '));      
+      let finalDocNum = docCheck.value;
+      let finalDocValid = docCheck.valid;
+      // Nel DNI spagnolo (IDESP) il vero numero DNI (8 cifre + 1 lettera) è nella zona opzionale (pos. 16-24)
+      if (l1.startsWith('IDESP')) {
+        const espOptional = fixDigits(l1.slice(15, 23)) + fixLetters(l1.slice(23, 24));
+        if (/^\d{8}[A-Z]$/.test(espOptional)) {
+          finalDocNum = espOptional;
+          finalDocValid = true;
+        }
+      }
 
       document.getElementById('fTipoDoc').value = docType;
       fillField('fCognome', cognome, true);
@@ -964,8 +974,8 @@
       document.getElementById('fSesso').value = sex;
       fillField('fDataNascita', birthDate, birthCheck.valid);
       fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
-      fillField('fNumDoc', docCheck.value, docCheck.valid);
-      fillField('fScadenzaDoc', expDate, expCheck.valid);
+      fillField('fNumDoc', finalDocNum, finalDocValid);
+      fillField('fScadenzaDoc', expDate, expCheck.valid);     
       fillField('fDataRilascioDoc', document.getElementById('fDataRilascioDoc').value, false);
       fillField('fLuogoNascita', document.getElementById('fLuogoNascita').value, false);
       fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
