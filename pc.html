@@ -686,7 +686,6 @@
       setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
   }
-
   async function runFrontOCR() {
     const srcCanvas = document.getElementById('docCanvas');
     if (!srcCanvas || srcCanvas.width === 0) return;
@@ -697,19 +696,21 @@
 
     try {
       const workCanvas = document.createElement('canvas');
-      const scale = 2;
-      workCanvas.width = srcCanvas.width * scale;
-      workCanvas.height = srcCanvas.height * scale;
+      const targetW = 1600;
+      const scale = srcCanvas.width < targetW ? (targetW / srcCanvas.width) : 1.25;
+      workCanvas.width = Math.round(srcCanvas.width * scale);
+      workCanvas.height = Math.round(srcCanvas.height * scale);
       const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
       wCtx.imageSmoothingEnabled = true;
       wCtx.drawImage(srcCanvas, 0, 0, workCanvas.width, workCanvas.height);
 
-      applyAdaptiveContrast(workCanvas, wCtx, true);
+      applyAdaptiveContrast(workCanvas, wCtx, false);
 
       const res = await Tesseract.recognize(workCanvas, 'eng', {
         tessedit_pageseg_mode: '6'
       });
       const text = (res.data.text || '').toUpperCase();
+      console.log('RAW FRONT OCR:\n' + text);
       extractFrontFields(text);
       badge.textContent = '✅ Fronte Letto';
       badge.style.color = '#16a34a';
@@ -726,53 +727,73 @@
     const expKnown = document.getElementById('fScadenzaDoc').value.trim();
     const currYear = new Date().getFullYear();
 
-    const dateRegex = /\b(\d{2})[\/\.\-\s](\d{2})[\/\.\-\s](19\d{2}|20\d{2})\b/g;
-    const dateMatches = Array.from(rawText.matchAll(dateRegex))
-      .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3));
+    const dateRegex = /\b(\d{2})[\/\.\-\s,]+(\d{2})[\/\.\-\s,]+(20\d{2})\b/g;
+    const allDates = Array.from(rawText.matchAll(dateRegex))
+      .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3))
+      .filter(d => {
+        const y = parseInt(d.slice(6), 10);
+        return d !== birthKnown && d !== expKnown && y >= 2010 && y <= currYear;
+      });
 
     let releaseDate = '';
     for (let i = 0; i < lines.length; i++) {
-      if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION)/i.test(lines[i])) {
-        const block = (lines[i] + ' ' + (lines[i + 1] || ''));
-        const localDates = Array.from(block.matchAll(dateRegex)).map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3));
-        const cand = localDates.find(d => {
-          const y = parseInt(d.slice(6), 10);
-          return d !== birthKnown && d !== expKnown && y >= 2005 && y <= currYear;
-        });
-        if (cand) { releaseDate = cand; break; }
+      if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION|DATA\s+DI)/i.test(lines[i])) {
+        const block = lines.slice(i, i + 3).join(' ');
+        const localDates = Array.from(block.matchAll(dateRegex))
+          .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3))
+          .filter(d => d !== birthKnown && d !== expKnown);
+        if (localDates.length > 0) {
+          releaseDate = localDates.at(0);
+          break;
+        }
       }
     }
-    if (!releaseDate) {
-      releaseDate = dateMatches.find(d => {
-        const y = parseInt(d.slice(6), 10);
-        return d !== birthKnown && d !== expKnown && y >= 2005 && y <= currYear;
-      }) || '';
+    if (!releaseDate && allDates.length > 0) {
+      releaseDate = allDates.at(0);
     }
-    if (releaseDate && !document.getElementById('fDataRilascioDoc').value) {
+    if (releaseDate) {
       fillField('fDataRilascioDoc', releaseDate, true);
     }
 
     if (!document.getElementById('fLuogoNascita').value) {
       for (let i = 0; i < lines.length; i++) {
-        if (/(LUOGO.*NASCITA|PLACE.*BIRTH|LIEU.*NAISSANCE|GEBURTSORT)/i.test(lines[i])) {
-          let rawPlace = (lines[i + 1] || '');
-          rawPlace = rawPlace.replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](19|20)\d{2}\b.*/, '');
-          const val = rawPlace.replace(/[^A-Z\s\(\)\-']/g, '').replace(/\s+/g, ' ').trim();
-          if (val.length >= 2) { fillField('fLuogoNascita', val, true); break; }
+        if (/(LUOGO.*NASCITA|PLACE.*BIRTH|LIEU.*NAISSANCE|GEBURTSORT|NASCITA)/i.test(lines[i])) {
+          let candidate = (lines[i + 1] || '');
+          const inlineMatch = lines[i].match(/(?:BIRTH|NASCITA|NAISSANCE|GEBURTSORT)[\s:\/\-]+([A-Z\s\(\)\-']{3,})$/i);
+          if (inlineMatch && inlineMatch.at(1).trim().length >= 3) {
+            candidate = inlineMatch.at(1);
+          }
+          candidate = candidate
+            .replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](19|20)\d{2}\b.*/, '')
+            .replace(/\b(SESSO|SEX|STATURA|HEIGHT|CITTADINANZA|NATIONALITY)\b.*/i, '')
+            .replace(/[^A-Z\s\(\)\-']/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (candidate.length >= 2 && !/(PLACE|BIRTH|LUOGO|NASCITA)/i.test(candidate)) {
+            fillField('fLuogoNascita', candidate, true);
+            break;
+          }
         }
       }
     }
 
     if (!document.getElementById('fRilascioDoc').value) {
-      const comuneLine = lines.find(l => /(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY)/i.test(l));
-      if (comuneLine) {
-        const matchEnte = comuneLine.match(/(COMUNE\s+DI\s+[A-Z\s\-']+|MINISTERO\s+[A-Z\s\-']+|QUESTURA\s+DI\s+[A-Z\s\-']+)/i);
-        const cleanedEnte = (matchEnte ? matchEnte.at(1) : comuneLine)
-          .replace(/[^A-Z0-9\s\.\-']/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-        if (cleanedEnte.length >= 5) {
-          fillField('fRilascioDoc', cleanedEnte, true);
+      for (let i = 0; i < lines.length; i++) {
+        if (/(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY|AUTHORITY|AUTORITA)/i.test(lines[i])) {
+          let ente = lines[i];
+          if (/^(AUTHORITY|AUTORITA|ENTE|ISSUING)/i.test(ente) && lines[i + 1]) {
+            ente = lines[i + 1];
+          }
+          const matchEnte = ente.match(/(COMUNE\s+DI\s+[A-Z\s\-']+|MINISTERO\s+[A-Z\s\-']+|QUESTURA\s+DI\s+[A-Z\s\-']+)/i);
+          const cleanedEnte = (matchEnte ? matchEnte.at(1) : ente)
+            .replace(/\b(EMISSIONE|ISSUING|SCADENZA|EXPIRY)\b.*/i, '')
+            .replace(/[^A-Z0-9\s\.\-']/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (cleanedEnte.length >= 4) {
+            fillField('fRilascioDoc', cleanedEnte, true);
+            break;
+          }
         }
       }
     }
@@ -781,8 +802,8 @@
       let addr = '';
       for (let i = 0; i < lines.length; i++) {
         if (/(RESIDENZA|RESIDENCE|INDIRIZZO|ADDRESS|ADRESSE|WOHNORT)/i.test(lines[i])) {
-          addr = [lines[i + 1], lines[i + 2]]
-            .filter(l => l && !/(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE)/i.test(l))
+          addr = lines.slice(i + 1, i + 3)
+            .filter(l => l && !/(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE|CODICE|FISCALE)/i.test(l))
             .join(' ');
           break;
         }
@@ -791,7 +812,7 @@
         const streetIdx = lines.findIndex(l => /\b(VIA|VIALE|CORSO|PIAZZA|STRADA|VICOLO|LARGO|LOCALITA|FRAZIONE|RUE|STREET|STRASSE|CALLE)\b/i.test(l));
         if (streetIdx !== -1) {
           const nextLine = lines[streetIdx + 1] || '';
-          const includeNext = nextLine && !/(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE)/i.test(nextLine);
+          const includeNext = nextLine && !/(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE|CODICE|FISCALE)/i.test(nextLine);
           addr = includeNext ? (lines[streetIdx] + ' ' + nextLine) : lines[streetIdx];
         }
       }
@@ -803,6 +824,7 @@
 
     setBanner('🪪 Fronte elaborato! Controlla Data Rilascio e gli altri campi compilati.', '#dcfce7', '#16a34a', '#166534');
   }
+  
   function parseManualMRZ() {
     const lines = document.getElementById('mrzBox').value
       .split('\n')
