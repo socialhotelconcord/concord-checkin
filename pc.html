@@ -866,14 +866,30 @@
     }
     return String(sum % 10);
   }
-
   function verifyOrHealDigits(raw6, rawCheck) {
     const clean6 = fixDigits(raw6);
     const check = fixDigits(rawCheck);
-    const ok = /^\d{6}$/.test(clean6) && computeMrzCheckDigit(clean6) === check;
-    return { value: clean6, valid: ok };
+    if (/^\d{6}$/.test(clean6) && computeMrzCheckDigit(clean6) === check) {
+      return { value: clean6, valid: true };
+    }
+    // Se 1 carattere non è stato riconosciuto come cifra (es. H al posto di 6), usa il Check Digit ICAO per trovarlo
+    const nonDigitIdx = [];
+    for (let i = 0; i < 6; i++) {
+      if (clean6.charAt(i) < '0' || clean6.charAt(i) > '9') nonDigitIdx.push(i);
+    }
+    if (nonDigitIdx.length === 1 && /^\d$/.test(check)) {
+      const pos = nonDigitIdx.at(0);
+      for (let d = 0; d <= 9; d++) {
+        const cand = clean6.slice(0, pos) + String(d) + clean6.slice(pos + 1);
+        const mm = parseInt(cand.slice(2, 4), 10);
+        const dd = parseInt(cand.slice(4, 6), 10);
+        if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 && computeMrzCheckDigit(cand) === check) {
+          return { value: cand, valid: true };
+        }
+      }
+    }
+    return { value: clean6, valid: false };
   }
-
   function verifyOrHealDocNum(rawDoc, rawCheck) {
     const check = fixDigits(rawCheck);
     const padded = rawDoc.padEnd(9, '<');
