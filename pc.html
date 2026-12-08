@@ -740,20 +740,26 @@
         const y = parseInt(d.slice(6), 10);
         return d !== birthKnown && d !== expKnown && y >= 2010 && y <= currYear;
       });
-
     let releaseDate = '';
     for (let i = 0; i < lines.length; i++) {
       if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION|DATA\s+DI)/i.test(lines[i])) {
         const block = lines.slice(i, i + 3).join(' ');
-        const localDates = Array.from(block.matchAll(dateRegex))
-          .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3))
-          .filter(d => d !== birthKnown && d !== expKnown);
-        if (localDates.length > 0) {
-          releaseDate = localDates.at(0);
+        const localDates = [];
+        for (const m of block.matchAll(numDateRegex)) {
+          localDates.push(m.at(1) + '/' + m.at(2) + '/' + m.at(3));
+        }
+        for (const m of block.matchAll(alphaDateRegex)) {
+          const mm = monthMap[m.at(2)];
+          if (mm) localDates.push(m.at(1) + '/' + mm + '/' + m.at(3));
+        }
+        const validLocal = localDates.filter(d => d !== birthKnown && d !== expKnown);
+        if (validLocal.length > 0) {
+          releaseDate = validLocal.at(0);
           break;
         }
       }
     }
+    
     if (!releaseDate && allDates.length > 0) {
       releaseDate = allDates.at(0);
     }
