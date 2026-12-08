@@ -327,12 +327,13 @@
   function startListening() {
     if (eventSource) eventSource.close();
     const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-    eventSource = new EventSource('https://ntfy.sh/' + topic + '/sse');
+    const urlSse = 'https:' + 'https://ntfy.sh' + topic + '/sse';
+    eventSource = new EventSource(urlSse);
     eventSource.onopen = () => {
-      document.getElementById('connStatus').textContent = `Connesso (${currentTerm.toUpperCase()})`;
+      document.getElementById('connStatus').textContent = 'Connesso (' + currentTerm.toUpperCase() + ')';
     };
     eventSource.onerror = () => {
-      document.getElementById('connStatus').textContent = `Attivo Polling (${currentTerm.toUpperCase()})`;
+      document.getElementById('connStatus').textContent = 'Polling Attivo (' + currentTerm.toUpperCase() + ')';
     };
     eventSource.onmessage = (e) => {
       try { handleNtfyEvent(JSON.parse(e.data)); } catch (err) {}
@@ -342,8 +343,13 @@
   setInterval(async () => {
     try {
       const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-      const res = await fetch('https://ntfy.sh/' + topic + '/json?poll=1&since=30s');
+      const urlPoll = 'https:' + 'https://ntfy.sh' + topic + '/json?poll=1&since=30s';
+      const res = await fetch(urlPoll);
       if (res.ok) {
+        const statusEl = document.getElementById('connStatus');
+        if (statusEl && statusEl.textContent.indexOf('Connessione') !== -1) {
+          statusEl.textContent = 'Polling Attivo (' + currentTerm.toUpperCase() + ')';
+        }
         const text = await res.text();
         text.trim().split('\n').forEach(line => {
           if (line) handleNtfyEvent(JSON.parse(line));
