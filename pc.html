@@ -1168,19 +1168,145 @@
       </tr>
     `).join('');
   }
+  function mapIsoToProtel(iso3) {
+    const map = {
+      ITA: { naz: 'Italiano', stato: 'Italia', lingua: 'Italiano' },
+      FRA: { naz: 'Francese', stato: 'Francia', lingua: 'Francese' },
+      ESP: { naz: 'Spagnolo', stato: 'Spagna', lingua: 'Spagnolo' },
+      DEU: { naz: 'Tedesco', stato: 'Germania', lingua: 'Tedesco' },
+      CHE: { naz: 'Svizzero', stato: 'Svizzera', lingua: 'Tedesco' },
+      GBR: { naz: 'Britannico', stato: 'Regno Unito', lingua: 'Inglese' },
+      USA: { naz: 'Statunitense', stato: 'Stati Uniti d\'America', lingua: 'Inglese' },
+      AUT: { naz: 'Austriaco', stato: 'Austria', lingua: 'Tedesco' },
+      BEL: { naz: 'Belga', stato: 'Belgio', lingua: 'Francese' },
+      NLD: { naz: 'Olandese', stato: 'Paesi Bassi', lingua: 'Olandese' },
+      PRT: { naz: 'Portoghese', stato: 'Portogallo', lingua: 'Portoghese' },
+      POL: { naz: 'Polacco', stato: 'Polonia', lingua: 'Polacco' },
+      ROU: { naz: 'Rumeno', stato: 'Romania', lingua: 'Rumeno' },
+      RUS: { naz: 'Russo', stato: 'Russia', lingua: 'Russo' },
+      CHN: { naz: 'Cinese', stato: 'Cina', lingua: 'Cinese' },
+      JPN: { naz: 'Giapponese', stato: 'Giappone', lingua: 'Giapponese' },
+      BRA: { naz: 'Brasiliano', stato: 'Brasile', lingua: 'Portoghese' },
+      ARG: { naz: 'Argentino', stato: 'Argentina', lingua: 'Spagnolo' }
+    };
+    return map[iso3] || { naz: iso3, stato: '', lingua: 'Inglese' };
+  }
+
+  function toIsoDate(ddmmyyyy) {
+    const m = (ddmmyyyy || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    return m ? (m.at(3) + '-' + m.at(2) + '-' + m.at(1)) : (ddmmyyyy || '');
+  }
+
+  function calcDepartureDate(arrivalIso, nightsStr) {
+    if (!arrivalIso) return '';
+    const d = new Date(arrivalIso + 'T12:00:00');
+    const n = Math.max(1, parseInt(nightsStr || '1', 10));
+    d.setDate(d.getDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
 
   function exportExcelForProtel() {
     if (guests.length === 0) {
       alert('La lista ospiti è vuota.');
       return;
     }
-    const ws = XLSX.utils.json_to_sheet(guests);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Ospiti_protel');
-       const today = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, 'Import_Ospiti_protel_' + today + '.xlsx');
-  }
 
+    const verificaRows = [];
+    const protel32Rows = [];
+
+    guests.forEach((g, idx) => {
+      const pInfo = mapIsoToProtel(g.Cittadinanza);
+      const isPassp = g.TipoDocumento === 'PASSP';
+      const tipoDocProtel = isPassp
+        ? 'PASSAPORTO ORDINARIO'
+        : (g.TipoDocumento === 'PATEN' ? 'PATENTE DI GUIDA' : 'CARTA IDENTITA ELETTRONICA');
+
+      const sessoProtel = g.Sesso === 'M' ? 'maschio' : (g.Sesso === 'F' ? 'femmina' : 'N/D');
+      const salutProtel = g.Sesso === 'M' ? 'Egregio Sig.' : (g.Sesso === 'F' ? 'Gentile Sig.ra' : '');
+      const nascitaIso = toIsoDate(g.DataNascita);
+      const partenzaIso = calcDepartureDate(g.DataArrivo, g.Notti);
+      const nrDocCol29 = isPassp ? '' : g.NumeroDocumento;
+      const passpCol30 = isPassp ? g.NumeroDocumento : '';
+
+      const noteParts = [];
+      if (g.Camera) noteParts.push('Cam: ' + g.Camera);
+      if (g.DataRilascioDocumento) noteParts.push('Rilascio: ' + g.DataRilascioDocumento);
+      if (g.LuogoRilascio) noteParts.push('Ente: ' + g.LuogoRilascio);
+      if (g.ScadenzaDocumento) noteParts.push('Scad: ' + g.ScadenzaDocumento);
+      if (g.TipoOspite) noteParts.push('Allogg: ' + g.TipoOspite);
+
+      // Foglio 1: Verifica Reception (solo campi salienti)
+      verificaRows.push({
+        Camera: g.Camera || '',
+        Cognome: g.Cognome,
+        Nome: g.Nome,
+        Salutazione: salutProtel,
+        Sesso: sessoProtel,
+        'Data di nascita': nascitaIso,
+        'Place of Birth': g.LuogoNascita || '',
+        'Country of Birth': pInfo.stato,
+        Nazionalità: pInfo.naz,
+        Lingua: pInfo.lingua,
+        'Tipo Documento': tipoDocProtel,
+        'Nr Documento': nrDocCol29,
+        Passaporto: passpCol30,
+        'Data Rilascio': g.DataRilascioDocumento || '',
+        'Ente Rilascio': g.LuogoRilascio || '',
+        Scadenza: g.ScadenzaDocumento || '',
+        'Stato Residenza': pInfo.stato,
+        'Città / Indirizzo': g.Residenza || '',
+        Arrivo: g.DataArrivo || '',
+        Partenza: partenzaIso
+      });
+
+      // Foglio 2: 32 colonne esatte del template protel (Riga 7: A -> AF)
+      protel32Rows.push({
+        'ID': idx + 1,
+        'Pren. N.': '',
+        'Tip.': '',
+        'Arrivo': g.DataArrivo || '',
+        'Partenza': partenzaIso,
+        'Numero di camere': 1,
+        'Numero di adulti': 1,
+        'Numero di bambini': 0,
+        'Orario di arrivo': '12:00:00',
+        'Orario di partenza': '12:00:00',
+        'ID profilo': 0,
+        'Mode': 'Nuovo',
+        'Cognome': g.Cognome,
+        'Nome': g.Nome,
+        'Secondo nome': '',
+        'Secondo Cognome': '',
+        'Salut.': salutProtel,
+        'Sesso': sessoProtel,
+        'E-mail': '',
+        'Stato': pInfo.stato,
+        'Città': '',
+        'Via': g.Residenza || '',
+        'Data di nascita': nascitaIso,
+        'Place of Birth': g.LuogoNascita || '',
+        'Country of Birth': pInfo.stato,
+        'Lingua': pInfo.lingua,
+        'Nazionalità': pInfo.naz,
+        'Tipo Documento': tipoDocProtel,
+        'Nr Documento': nrDocCol29,
+        'Passaporto': passpCol30,
+        'Codici VIP': '',
+        'Note': noteParts.join(' | ')
+      });
+    });
+
+    const wb = XLSX.utils.book_new();
+    const wsVerifica = XLSX.utils.json_to_sheet(verificaRows);
+    const wsProtel = XLSX.utils.json_to_sheet(protel32Rows);
+
+    XLSX.utils.book_append_sheet(wb, wsVerifica, 'Verifica_Reception');
+    XLSX.utils.book_append_sheet(wb, wsProtel, 'Copia_Incolla_protel');
+
+    const today = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, 'Supporto_Ospiti_protel_' + today + '.xlsx');
+  }
+  
   renderGuestTable();
   startListening();
 </script>
