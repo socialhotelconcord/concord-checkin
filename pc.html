@@ -321,9 +321,10 @@
           : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
         '#fef3c7', '#d97706', '#92400e'
       );
-      loadIncomingImage(attUrl, side);
+         loadIncomingImage(attUrl, side);
     }
-  }  
+  }
+
   function startListening() {
     if (eventSource) eventSource.close();
     const topic = 'hotel-concord-torino-mrz-' + currentTerm;
