@@ -394,6 +394,28 @@
       side === 'mrz' ? runMrzOCR() : runFrontOCR();
     }
   }
+  function buildRawRotatedCanvas(side) {
+    const img = imagesBySide[side];
+    if (!img) return null;
+    const rot = rotationsBySide[side] || 0;
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const c = document.createElement('canvas');
+    if (rot % 180 !== 0) {
+      c.width = h;
+      c.height = w;
+    } else {
+      c.width = w;
+      c.height = h;
+    }
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.save();
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.drawImage(img, -w / 2, -h / 2);
+    ctx.restore();
+    return c;
+  }
 
   function renderCanvas() {
     const img = imagesBySide[activeSide];
@@ -407,26 +429,14 @@
       return;
     }
 
-    const rot = rotationsBySide[activeSide] || 0;
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
-
-    if (rot % 180 !== 0) {
-      canvas.width = h;
-      canvas.height = w;
-    } else {
-      canvas.width = w;
-      canvas.height = h;
-    }
-
-    ctx.save();
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate((rot * Math.PI) / 180);
-    ctx.drawImage(img, -w / 2, -h / 2);
-    ctx.restore();
+    const rawC = buildRawRotatedCanvas(activeSide);
+    canvas.width = rawC.width;
+    canvas.height = rawC.height;
+    ctx.drawImage(rawC, 0, 0);
 
     if (highContrast) applyAdaptiveContrast(canvas, ctx, activeSide === 'mrz');
   }
+
   function applyAdaptiveContrast(canvas, ctx, binarize = true) {
     const w = canvas.width;
     const h = canvas.height;
@@ -440,14 +450,13 @@
 
     if (!binarize) {
       for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-        const val = Math.max(0, Math.min(255, Math.round((gray[p] - 128) * 1.18 + 132)));
+        const val = Math.max(0, Math.min(255, Math.round((gray[p] - 128) * 1.15 + 130)));
         d[i] = d[i + 1] = d[i + 2] = val;
       }
       ctx.putImageData(imgData, 0, 0);
       return;
     }
 
-    // Immagine integrale per soglia adattiva locale (immunedai riflessi del bancone)
     const integral = new Float64Array((w + 1) * (h + 1));
     for (let y = 0; y < h; y++) {
       let rowSum = 0;
@@ -457,8 +466,8 @@
       }
     }
 
-    const radius = Math.max(12, Math.round(w / 45));
-    const bias = 10;
+    const radius = Math.max(14, Math.round(w / 40));
+    const bias = 12;
 
     for (let y = 0; y < h; y++) {
       const y1 = Math.max(0, y - radius);
@@ -479,7 +488,8 @@
       }
     }
     ctx.putImageData(imgData, 0, 0);
-  }  
+  }
+
   function rotateImage(deg) {
     if (!imagesBySide[activeSide]) return;
     rotationsBySide[activeSide] = (rotationsBySide[activeSide] + deg) % 360;
@@ -515,99 +525,6 @@
     setBanner('🧹 Foto Fronte/Retro e stringa MRZ cancellate definitivamente dalla memoria del PC.', '#e0f2fe', '#0284c7', '#0c4a6e');
   }
 
-  function extractMrzLinesFromText(rawText) {
-    return rawText
-      .split('\n')
-      .map(l => l.replace(/[^A-Z0-9<]/g, '').trim())
-      .filter(l => l.length >= 26 && (l.includes('<') || /\d{6}[0-9A-Z][MF<]\d{6}/.test(l)));
-  }
-  async function runMrzOCR() {
-    const srcCanvas = document.getElementById('docCanvas');
-    if (!srcCanvas || srcCanvas.width === 0) return;
-
-    const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ Lettura MRZ...';
-    badge.style.color = '#d97706';
-
-    try {
-      const stripCanvas = document.createElement('canvas');
-      const cropY = Math.round(srcCanvas.height * 0.50);
-      const srcH = srcCanvas.height - cropY;
-      const scale = 2;
-      stripCanvas.width = srcCanvas.width * scale;
-      stripCanvas.height = srcH * scale;
-      const sCtx = stripCanvas.getContext('2d');
-      sCtx.imageSmoothingEnabled = true;
-      sCtx.drawImage(
-        srcCanvas, 0, cropY, srcCanvas.width, srcH,
-        0, 0, stripCanvas.width, stripCanvas.height
-      );
-
-      let res = await Tesseract.recognize(stripCanvas, 'eng', {
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-        tessedit_pageseg_mode: '6'
-      });
-      let lines = extractMrzLinesFromText(res.data.text || '');
-
-      if (lines.length < 2) {
-        res = await Tesseract.recognize(srcCanvas, 'eng', {
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-          tessedit_pageseg_mode: '6'
-        });
-        lines = extractMrzLinesFromText(res.data.text || '');
-      }
-
-      document.getElementById('mrzBox').value = lines.join('\n');
-
-     if (lines.length >= 2) {
-        parseMRZLines(lines);
-        badge.textContent = '✅ MRZ Letta';
-        badge.style.color = '#16a34a';
-      } else {
-        badge.textContent = '⚠️ MRZ parziale';
-        badge.style.color = '#dc2626';
-        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box.', '#fef3c7', '#d97706', '#92400e');
-      }
-    } catch (err) {
-      console.error(err);
-      badge.textContent = '❌ Errore OCR';
-      setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
-    }
-  }
-  async function runFrontOCR() {
-    const canvas = document.getElementById('docCanvas');
-    if (!canvas || canvas.width === 0) return;
-
-    const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ OCR Fronte...';
-    badge.style.color = '#0284c7';
-
-        try {
-      const workCanvas = document.createElement('canvas');
-      const maxW = 1400;
-      const scale = canvas.width < maxW ? (maxW / canvas.width) : 1;
-      workCanvas.width = Math.round(canvas.width * scale);
-      workCanvas.height = Math.round(canvas.height * scale);
-      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
-      wCtx.imageSmoothingEnabled = true;
-      wCtx.drawImage(canvas, 0, 0, workCanvas.width, workCanvas.height);
-
-      applyAdaptiveContrast(workCanvas, wCtx, false);
-
-      const res = await Tesseract.recognize(workCanvas, 'eng', {
-        tessedit_pageseg_mode: '6'
-      });
-      const text = (res.data.text || '').toUpperCase();
-      extractFrontFields(text);
-      badge.textContent = '✅ Fronte Letto';
-      badge.style.color = '#16a34a';
-       } catch (err) {
-      console.error(err);
-      badge.textContent = '⚠️ Fronte parziale';
-      setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
-    }
-  }
-  
   function normalizeMrzLine(raw) {
     let s = raw.replace(/[^A-Z0-9<]/g, '').trim();
     s = s.replace(/[CLEK1<]{4,}$/, (m) => '<'.repeat(m.length));
@@ -631,7 +548,7 @@
 
     try {
       const stripCanvas = document.createElement('canvas');
-      const cropY = Math.round(srcCanvas.height * 0.58);
+      const cropY = Math.round(srcCanvas.height * 0.55);
       const srcH = srcCanvas.height - cropY;
       const scale = 2.5;
       stripCanvas.width = Math.round(srcCanvas.width * scale);
@@ -648,9 +565,10 @@
         tessedit_pageseg_mode: '6'
       });
       let lines = extractMrzLinesFromText(res.data.text || '');
+
       if (lines.length < 3 && !(lines.length === 2 && lines.at(0).length >= 38)) {
         const wideCanvas = document.createElement('canvas');
-        const wideY = Math.round(srcCanvas.height * 0.45);
+        const wideY = Math.round(srcCanvas.height * 0.42);
         const wideH = srcCanvas.height - wideY;
         wideCanvas.width = srcCanvas.width * 2;
         wideCanvas.height = wideH * 2;
@@ -669,22 +587,27 @@
 
       if (lines.length >= 2) {
         parseMRZLines(lines);
-        // Legge anche la parte alta del retro (Residenza su CIE, Data/Ente rilascio su ID UE)
-        const topH = Math.round(srcCanvas.height * 0.62);
-        if (topH > 60) {
-          const topCanvas = document.createElement('canvas');
-          topCanvas.width = srcCanvas.width * 2;
-          topCanvas.height = topH * 2;
-          const tCtx = topCanvas.getContext('2d');
-          tCtx.drawImage(srcCanvas, 0, 0, srcCanvas.width, topH, 0, 0, topCanvas.width, topCanvas.height);
-          const topRes = await Tesseract.recognize(topCanvas, 'eng', { tessedit_pageseg_mode: '6' });
-          const topText = (topRes.data.text || '').toUpperCase();
-          console.log('RAW BACK TOP OCR:\n' + topText);
-          extractFrontFields(topText);
+        // Parte alta del retro presa dall'immagine ORIGINALE nitida (non binarizzata MRZ)
+        const rawBack = buildRawRotatedCanvas('mrz');
+        if (rawBack) {
+          const topH = Math.round(rawBack.height * 0.62);
+          if (topH > 60) {
+            const topCanvas = document.createElement('canvas');
+            const scaleTop = rawBack.width < 1200 ? 2 : 1.5;
+            topCanvas.width = Math.round(rawBack.width * scaleTop);
+            topCanvas.height = Math.round(topH * scaleTop);
+            const tCtx = topCanvas.getContext('2d', { willReadFrequently: true });
+            tCtx.imageSmoothingEnabled = true;
+            tCtx.drawImage(rawBack, 0, 0, rawBack.width, topH, 0, 0, topCanvas.width, topCanvas.height);
+            applyAdaptiveContrast(topCanvas, tCtx, false);
+            const topRes = await Tesseract.recognize(topCanvas, 'eng', { tessedit_pageseg_mode: '6' });
+            const topText = (topRes.data.text || '').toUpperCase();
+            console.log('RAW BACK TOP OCR:\n' + topText);
+            extractFrontFields(topText);
+          }
         }
         badge.textContent = '✅ Retro Letto';
-        badge.style.color = '#16a34a';   
-      
+        badge.style.color = '#16a34a';
       } else {
         badge.textContent = '⚠️ MRZ parziale';
         badge.style.color = '#dc2626';
@@ -696,6 +619,42 @@
       setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
   }
+
+  async function runFrontOCR() {
+    const rawFront = buildRawRotatedCanvas('front');
+    if (!rawFront || rawFront.width === 0) return;
+
+    const badge = document.getElementById('ocrBadge');
+    badge.textContent = '⏳ OCR Fronte...';
+    badge.style.color = '#0284c7';
+
+    try {
+      const workCanvas = document.createElement('canvas');
+      const maxW = 1600;
+      const scale = rawFront.width < maxW ? (maxW / rawFront.width) : 1;
+      workCanvas.width = Math.round(rawFront.width * scale);
+      workCanvas.height = Math.round(rawFront.height * scale);
+      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      wCtx.imageSmoothingEnabled = true;
+      wCtx.drawImage(rawFront, 0, 0, workCanvas.width, workCanvas.height);
+
+      // Un solo passaggio morbido sull'immagine originale (evita la doppia compressione)
+      applyAdaptiveContrast(workCanvas, wCtx, false);
+
+      const res = await Tesseract.recognize(workCanvas, 'eng', {
+        tessedit_pageseg_mode: '6'
+      });
+      const text = (res.data.text || '').toUpperCase();
+      console.log('RAW FRONT OCR:\n' + text);
+      extractFrontFields(text);
+      badge.textContent = '✅ Fronte Letto';
+      badge.style.color = '#16a34a';
+    } catch (err) {
+      console.error(err);
+      badge.textContent = '⚠️ Fronte parziale';
+      setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
+    }
+  }  
   async function runFrontOCR() {
     const srcCanvas = document.getElementById('docCanvas');
     if (!srcCanvas || srcCanvas.width === 0) return;
