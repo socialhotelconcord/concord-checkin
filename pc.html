@@ -979,18 +979,24 @@
     function parseMRZLines(lines) {
     if (lines.length < 2) return;
 
-    // Se è una CIE/ID (riga 1 inizia per C< o I< o A< ed è corta <= 35 car.) ma manca una riga, non trattarla come Passaporto!
-    const looksLikeTd1 = lines.at(0).length <= 35 && /^(C<|I<|A<)/.test(lines.at(0));
-    if (looksLikeTd1 && lines.length < 3) {
-      setBanner('⚠️ Rilevate solo 2 righe su 3 della CIE (manca la riga centrale). Clicca "Rileggi Lato" o "Contrasto".', '#fef3c7', '#d97706', '#92400e');
+    const lastLine = lines.at(lines.length - 1);
+    const prevLine = lines.at(lines.length - 2);
+
+    // Riconoscimento blindato CIE/ID (TD1: 3 righe corte <= 35 car., anche se C< viene letto CL o C1)
+    const looksLikeTd1Start = lines.at(0).length <= 35 && /^([CIA][<L1I]|[CIA][A-Z]{3})/.test(lines.at(0));
+    const looksLikeTd1Bottom = lastLine.length <= 35 && prevLine.length <= 35 && /^\d{6}[0-9OQDILZSB][MF<01]\d{6}/.test(fixDigits(prevLine.slice(0, 7)) + fixLetters(prevLine.slice(7, 8)) + fixDigits(prevLine.slice(8, 14)));
+
+    if ((looksLikeTd1Start || looksLikeTd1Bottom) && lines.length < 3) {
+      setBanner('⚠️ Rilevate solo 2 righe su 3 della CIE (manca la riga superiore). Clicca "Rileggi Lato" o "Contrasto".', '#fef3c7', '#d97706', '#92400e');
       return;
     }
+
     // FORMATO TD1 (3 righe da 30 caratteri - CIE Italiana / ID Card Europea)
-    if (lines.length >= 3 && lines.at(0).length <= 35) {
+    if (lines.length >= 3 && lastLine.length <= 36) {
       const l1 = lines.at(lines.length - 3).padEnd(30, '<');
       const l2 = lines.at(lines.length - 2).padEnd(30, '<');
       const l3 = lines.at(lines.length - 1).padEnd(30, '<');
-  
+
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
       const docCheck = verifyOrHealDocNum(l1.slice(5, 14), l1.slice(14, 15));
       const birthCheck = verifyOrHealDigits(l2.slice(0, 6), l2.slice(6, 7));
@@ -1008,12 +1014,13 @@
         .replace(/\s+/g, ' ')
         .trim();
 
-       let nameParts = l3.split('<<');
+      let nameParts = l3.split('<<');
       if (nameParts.length < 2) {
         nameParts = l3.replace(/<+$/, '').split('<');
       }
       const cognome = cleanTd1Name(nameParts.at(0));
-      const nome = cleanTd1Name(nameParts.slice(1).join(' '));      
+      const nome = cleanTd1Name(nameParts.slice(1).join(' '));
+
       let finalDocNum = docCheck.value;
       let finalDocValid = docCheck.valid;
       // Nel DNI spagnolo (IDESP) il vero numero DNI (8 cifre + 1 lettera) è nella zona opzionale (pos. 16-24)
@@ -1026,25 +1033,26 @@
       }
 
       document.getElementById('fTipoDoc').value = docType;
-     ('fCognome', cognome, true);
+      fillField('fCognome', cognome, true);
       fillField('fNome', nome, true);
       document.getElementById('fSesso').value = sex;
       fillField('fDataNascita', birthDate, birthCheck.valid);
-           fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+      fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
       const pInfoTd1 = mapIsoToProtel(nat);
       if (pInfoTd1.stato) {
         if (!document.getElementById('fPaeseNascita').value) fillField('fPaeseNascita', pInfoTd1.stato, true);
         if (!document.getElementById('fStatoResidenza').value) fillField('fStatoResidenza', pInfoTd1.stato, true);
       }
       fillField('fNumDoc', finalDocNum, finalDocValid);
-      fillField('fScadenzaDoc', expDate, expCheck.valid);     
+      fillField('fScadenzaDoc', expDate, expCheck.valid);
       fillField('fDataRilascioDoc', document.getElementById('fDataRilascioDoc').value, false);
       fillField('fLuogoNascita', document.getElementById('fLuogoNascita').value, false);
-            fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
+      fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
       fillField('fPaeseNascita', document.getElementById('fPaeseNascita').value, false);
       fillField('fStatoResidenza', document.getElementById('fStatoResidenza').value, false);
       fillField('fCittaResidenza', document.getElementById('fCittaResidenza').value, false);
       fillField('fViaResidenza', document.getElementById('fViaResidenza').value, false);
+
       const allValid = docCheck.valid && birthCheck.valid && expCheck.valid;
       setBanner(
         allValid
@@ -1113,7 +1121,7 @@
     fillField('fNome', nome, true);
     document.getElementById('fSesso').value = sex;
     fillField('fDataNascita', parseMRZDate(birthCheck.value, false), birthCheck.valid);
-        fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
+    fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
     const pInfoTd3 = mapIsoToProtel(nat);
     if (pInfoTd3.stato) {
       if (!document.getElementById('fPaeseNascita').value) fillField('fPaeseNascita', pInfoTd3.stato, true);
@@ -1124,7 +1132,10 @@
     fillField('fDataRilascioDoc', document.getElementById('fDataRilascioDoc').value, false);
     fillField('fLuogoNascita', document.getElementById('fLuogoNascita').value, false);
     fillField('fRilascioDoc', document.getElementById('fRilascioDoc').value, false);
-    fillField('fResidenza', document.getElementById('fResidenza').value, false);
+    fillField('fPaeseNascita', document.getElementById('fPaeseNascita').value, false);
+    fillField('fStatoResidenza', document.getElementById('fStatoResidenza').value, false);
+    fillField('fCittaResidenza', document.getElementById('fCittaResidenza').value, false);
+    fillField('fViaResidenza', document.getElementById('fViaResidenza').value, false);
 
     const allValid = docCheck.valid && birthCheck.valid && expCheck.valid;
     setBanner(
@@ -1135,7 +1146,7 @@
       allValid ? '#16a34a' : '#d97706',
       allValid ? '#166534' : '#92400e'
     );
-  }
+  } 
   function addGuestToTable() {
     const cognome = document.getElementById('fCognome').value.trim().toUpperCase();
     const nome = document.getElementById('fNome').value.trim().toUpperCase();
