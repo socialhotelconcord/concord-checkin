@@ -992,7 +992,7 @@
     }
 
     // FORMATO TD1 (3 righe da 30 caratteri - CIE Italiana / ID Card Europea)
-    if (lines.length >= 3 && lastLine.length <= 36) {
+    if (lines.length >= 3 && lastLine.length <= 41) {
       const l1 = lines.at(lines.length - 3).padEnd(30, '<');
       const l2 = lines.at(lines.length - 2).padEnd(30, '<');
       const l3 = lines.at(lines.length - 1).padEnd(30, '<');
