@@ -689,20 +689,73 @@
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
   }
-
   function extractFrontFields(rawText) {
     const lines = rawText.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const birthKnown = document.getElementById('fDataNascita').value.trim();
     const expKnown = document.getElementById('fScadenzaDoc').value.trim();
     const currYear = new Date().getFullYear();
 
-    const dateRegex = /\b(\d{2})[\/\.\-\s,]+(\d{2})[\/\.\-\s,]+(20\d{2})\b/g;
-    const allDates = Array.from(rawText.matchAll(dateRegex))
-      .map(m => m.at(1) + '/' + m.at(2) + '/' + m.at(3))
-      .filter(d => {
-        const y = parseInt(d.slice(6), 10);
-        return d !== birthKnown && d !== expKnown && y >= 2010 && y <= currYear;
-      });
+    const numDateRegex = /\b(\d{2})[\/\.\-\s,]+(\d{2})[\/\.\-\s,]+(19\d{2}|20\d{2})\b/g;
+    const alphaDateRegex = /\b(\d{2})[\s\/\.\-]+([A-Z]{3,4})(?:[\s\/]+([A-Z]{3,4}))?[\s\/\.\-]+(19\d{2}|20\d{2})\b/g;
+    const monthMap = {
+      GEN: '01', JAN: '01', ENE: '01',
+      FEB: '02', FEV: '02',
+      MAR: '03', MRZ: '03',
+      APR: '04', AVR: '04', ABR: '04',
+      MAG: '05', MAY: '05', MAI: '05',
+      GIU: '06', JUN: '06',
+      LUG: '07', JUL: '07',
+      AGO: '08', AUG: '08', AOU: '08',
+      SET: '09', SEP: '09',
+      OTT: '10', OCT: '10', OKT: '10',
+      NOV: '11',
+      DIC: '12', DEC: '12', DEZ: '12'
+    };
+
+    // Riconoscimento specifico Patente di Guida UE / Italiana (se non c'è MRZ)
+    const isDrivingLicense = /(PATENTE\s+DI\s+GUIDA|DRIVING\s+LICENCE|PERMIS\s+DE\s+CONDUIRE|FUHRERSCHEIN|PERMISO\s+DE\s+CONDUCCION)/i.test(rawText);
+    if (isDrivingLicense) {
+      document.getElementById('fTipoDoc').value = 'PATEN';
+      for (const l of lines) {
+        const m1 = l.match(/^1[\.\:\s]+([A-Z\s\-']{2,})$/);
+        if (m1 && !document.getElementById('fCognome').value) fillField('fCognome', m1.at(1).trim(), true);
+        const m2 = l.match(/^2[\.\:\s]+([A-Z\s\-']{2,})$/);
+        if (m2 && !document.getElementById('fNome').value) fillField('fNome', m2.at(1).trim(), true);
+        const m3 = l.match(/^3[\.\:\s]+(\d{2}[\/\.\-]\d{2}[\/\.\-](?:19|20)\d{2})\s*(.*)$/);
+        if (m3) {
+          const bDate = m3.at(1).replace(/[\.\-]/g, '/');
+          if (!document.getElementById('fDataNascita').value) fillField('fDataNascita', bDate, true);
+          const bPlace = m3.at(2).replace(/[^A-Z\s\(\)\-']/g, '').trim();
+          if (bPlace.length >= 2 && !document.getElementById('fLuogoNascita').value) fillField('fLuogoNascita', bPlace, true);
+        }
+        const m4a = l.match(/^4A[\.\:\s]+(\d{2}[\/\.\-]\d{2}[\/\.\-](?:19|20)\d{2})/i);
+        if (m4a && !document.getElementById('fDataRilascioDoc').value) fillField('fDataRilascioDoc', m4a.at(1).replace(/[\.\-]/g, '/'), true);
+        const m4b = l.match(/^4B[\.\:\s]+(\d{2}[\/\.\-]\d{2}[\/\.\-](?:19|20)\d{2})/i);
+        if (m4b && !document.getElementById('fScadenzaDoc').value) fillField('fScadenzaDoc', m4b.at(1).replace(/[\.\-]/g, '/'), true);
+        const m4c = l.match(/^4C[\.\:\s]+([A-Z0-9\s\.\-']{3,})$/i);
+        if (m4c && !document.getElementById('fRilascioDoc').value) fillField('fRilascioDoc', m4c.at(1).trim(), true);
+        const m5 = l.match(/^5[\.\:\s]+([A-Z0-9]{7,12})\b/i);
+        if (m5 && !document.getElementById('fNumDoc').value) fillField('fNumDoc', m5.at(1).toUpperCase(), true);
+      }
+      if (!document.getElementById('fCittadinanza').value && /REPUBBLICA\s+ITALIANA/i.test(rawText)) {
+        fillField('fCittadinanza', 'ITA', true);
+      }
+    }
+
+    const allDates = [];
+    for (const m of rawText.matchAll(numDateRegex)) {
+      allDates.push(m.at(1) + '/' + m.at(2) + '/' + m.at(3));
+    }
+    for (const m of rawText.matchAll(alphaDateRegex)) {
+      const mm = monthMap[m.at(2)];
+      if (mm) allDates.push(m.at(1) + '/' + mm + '/' + m.at(4));
+    }
+
+    const validReleaseCandidates = allDates.filter(d => {
+      const y = parseInt(d.slice(6), 10);
+      return d !== birthKnown && d !== expKnown && y >= 2010 && y <= currYear;
+    });
+
     let releaseDate = '';
     for (let i = 0; i < lines.length; i++) {
       if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION|DATA\s+DI)/i.test(lines[i])) {
@@ -713,7 +766,7 @@
         }
         for (const m of block.matchAll(alphaDateRegex)) {
           const mm = monthMap[m.at(2)];
-          if (mm) localDates.push(m.at(1) + '/' + mm + '/' + m.at(3));
+          if (mm) localDates.push(m.at(1) + '/' + mm + '/' + m.at(4));
         }
         const validLocal = localDates.filter(d => d !== birthKnown && d !== expKnown);
         if (validLocal.length > 0) {
@@ -722,11 +775,11 @@
         }
       }
     }
-    
-    if (!releaseDate && allDates.length > 0) {
-      releaseDate = allDates.at(0);
+
+    if (!releaseDate && validReleaseCandidates.length > 0) {
+      releaseDate = validReleaseCandidates.at(0);
     }
-    if (releaseDate) {
+    if (releaseDate && !document.getElementById('fDataRilascioDoc').value) {
       fillField('fDataRilascioDoc', releaseDate, true);
     }
 
@@ -766,12 +819,13 @@
             .replace(/\s+/g, ' ')
             .trim();
           if (cleanedEnte.length >= 4) {
-           ('fRilascioDoc', cleanedEnte, true);
+            fillField('fRilascioDoc', cleanedEnte, true);
             break;
           }
         }
       }
     }
+
     if (!document.getElementById('fCittaResidenza').value && !document.getElementById('fViaResidenza').value) {
       const stopWords = /(EMISSIONE|SCADENZA|ISSUING|EXPIRY|FIRMA|SIGNATURE|CODICE|FISCALE|ESTREMI|ATTO|NASCITA)/i;    
       let rawAddrLines = [];
@@ -1008,8 +1062,10 @@
       const nat = fixLetters(l2.slice(15, 18)).replace(/</g, '');
 
       const cleanTd1Name = (str) => fixLetters(str || '')
+        .replace(/<[CLKDE1<]{2,}$/g, '')
         .replace(/</g, ' ')
-        .replace(/\b[CLK]{3,}\b/g, '')
+        .replace(/\b[CLK]{2,}\b/g, '')
+        .replace(/\s+[CLKDE]$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
 
