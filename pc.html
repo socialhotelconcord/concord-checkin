@@ -966,7 +966,7 @@
     return `${dd}/${mm}/${yyyy}`;
   }
 
-  function setField (id, val, isAuto = true) {
+  function fillField (id, val, isAuto = true) {
     const el = document.getElementById(id);
     el.value = val || '';
     el.classList.remove('auto-filled', 'check-needed');
