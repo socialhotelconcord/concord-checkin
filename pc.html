@@ -695,8 +695,11 @@
     const expKnown = document.getElementById('fScadenzaDoc').value.trim();
     const currYear = new Date().getFullYear();
 
+    const cleanOcrDateText = rawText.replace(/\b([0-3][0-9OQDILZSB])[\.\/\-]([0-1][0-9OQDILZSB])[\.\/\-]((?:19|20)[0-9OQDILZSB]{2})\b/g, (m, d, mo, y) => {
+    return fixDigits(d) + '/' + fixDigits(mo) + '/' + fixDigits(y);
+    });
     const numDateRegex = /\b(\d{2})[\/\.\-\s,]+(\d{2})[\/\.\-\s,]+(19\d{2}|20\d{2})\b/g;
-    const alphaDateRegex = /\b(\d{2})[\s\/\.\-]+([A-Z]{3,4})(?:[\s\/]+([A-Z]{3,4}))?[\s\/\.\-]+(19\d{2}|20\d{2})\b/g;
+    const alphaDateRegex = /\b(\d{2})[\s\/\.\-]+([A-Z]{3,4})(?:[\s\/]+([A-Z]{3,4}))?[\s\/\.\-]+(19\d{2}|20\d{2})\b/g; 
     const monthMap = {
       GEN: '01', JAN: '01', ENE: '01',
       FEB: '02', FEV: '02',
@@ -741,16 +744,14 @@
         fillField('fCittadinanza', 'ITA', true);
       }
     }
-
-    const allDates = [];
-    for (const m of rawText.matchAll(numDateRegex)) {
+      const allDates = [];
+    for (const m of cleanOcrDateText.matchAll(numDateRegex)) {
       allDates.push(m.at(1) + '/' + m.at(2) + '/' + m.at(3));
     }
-    for (const m of rawText.matchAll(alphaDateRegex)) {
+    for (const m of cleanOcrDateText.matchAll(alphaDateRegex)) {
       const mm = monthMap[m.at(2)];
       if (mm) allDates.push(m.at(1) + '/' + mm + '/' + m.at(4));
     }
-
     const validReleaseCandidates = allDates.filter(d => {
       const y = parseInt(d.slice(6), 10);
       return d !== birthKnown && d !== expKnown && y >= 2010 && y <= currYear;
@@ -782,28 +783,40 @@
     if (releaseDate && !document.getElementById('fDataRilascioDoc').value) {
       fillField('fDataRilascioDoc', releaseDate, true);
     }
+    if (!document.getElementById('fLuogoNascita').value) {
+      const cityProvMatch = rawText.match(/\b([A-Z]{3,}(?:\s+[A-Z]{2,})*\s*\([A-Z]{2}\))/);
+      if (cityProvMatch && !/(RESIDENZA|INDIRIZZO|VIA|CORSO|PIAZZA)/i.test(cityProvMatch.at(1))) {
+        fillField('fLuogoNascita', cityProvMatch.at(1).replace(/\s+/g, ' ').trim(), true);
+      }
+    }
 
     if (!document.getElementById('fLuogoNascita').value) {
       for (let i = 0; i < lines.length; i++) {
         if (/(LUOGO.*NASCITA|PLACE.*BIRTH|LIEU.*NAISSANCE|GEBURTSORT|NASCITA)/i.test(lines[i])) {
-          let candidate = (lines[i + 1] || '');
-          const inlineMatch = lines[i].match(/(?:BIRTH|NASCITA|NAISSANCE|GEBURTSORT)[\s:\/\-]+([A-Z\s\(\)\-']{3,})$/i);
-          if (inlineMatch && inlineMatch.at(1).trim().length >= 3) {
-            candidate = inlineMatch.at(1);
+          for (let step = 1; step <= 3; step++) {
+            let candidate = (lines[i + step] || '');
+            if (step === 1) {
+              const inlineMatch = lines[i].match(/(?:BIRTH|NASCITA|NAISSANCE|GEBURTSORT)[\s:\/\-]+([A-Z\s\(\)\-']{3,})$/i);
+              if (inlineMatch && inlineMatch.at(1).trim().length >= 3) {
+                candidate = inlineMatch.at(1);
+              }
+            }
+            if (/(PLACE|BIRTH|LUOGO|NASCITA|NAISSANCE|GEBURTSORT)/i.test(candidate)) continue;
+            candidate = candidate
+              .replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](19|20)\d{2}\b.*/, '')
+              .replace(/\b(SESSO|SEX|STATURA|HEIGHT|CITTADINANZA|NATIONALITY)\b.*/i, '')
+              .replace(/[^A-Z\s\(\)\-']/g, '')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (candidate.length >= 2) {
+              fillField('fLuogoNascita', candidate, true);
+              break;
+            }
           }
-          candidate = candidate
-            .replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](19|20)\d{2}\b.*/, '')
-            .replace(/\b(SESSO|SEX|STATURA|HEIGHT|CITTADINANZA|NATIONALITY)\b.*/i, '')
-            .replace(/[^A-Z\s\(\)\-']/g, '')
-            .replace(/\s+/g, ' ')
-            .trim();
-          if (candidate.length >= 2 && !/(PLACE|BIRTH|LUOGO|NASCITA)/i.test(candidate)) {
-            fillField('fLuogoNascita', candidate, true);
-            break;
-          }
+          if (document.getElementById('fLuogoNascita').value) break;
         }
       }
-    }
+    }   
 
     if (!document.getElementById('fRilascioDoc').value) {
       for (let i = 0; i < lines.length; i++) {
@@ -1035,7 +1048,6 @@
       setBanner('⚠️ Rilevate solo 2 righe su 3 della CIE (manca la riga superiore). Clicca "Rileggi Lato" o "Contrasto".', '#fef3c7', '#d97706', '#92400e');
       return;
     }
-
     // FORMATO TD1 (3 righe da 30 caratteri - CIE Italiana / ID Card Europea)
     if (lines.length >= 3 && lastLine.length <= 41) {
       const l1 = lines.at(lines.length - 3).padEnd(30, '<');
@@ -1043,23 +1055,41 @@
       const l3 = lines.at(lines.length - 1).padEnd(30, '<');
 
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
-      // Riallinea l1 anche se il separatore '<' dopo C/I/A viene letto come L, 1, I, E, K, C (es. CLITA -> C<ITA)
+      // Riallinea l1 con precisione: cerca prima ITA/paesi noti dopo C/I/A + 1 carattere separatore
       let l1Aligned = l1;
-      const td1HeaderMatch = l1.match(/^([CIA])[<L1ICEK]{0,2}([A-Z]{3})(.*)$/);
+      const itaDirectMatch = l1.match(/^([CIA]).?(ITA)(.*)$/);
+      const td1HeaderMatch = itaDirectMatch || l1.match(/^([CIA])[<L1ICEK]?([A-Z]{3})(.*)$/);
       if (td1HeaderMatch) {
         l1Aligned = (td1HeaderMatch.at(1) + '<' + td1HeaderMatch.at(2) + td1HeaderMatch.at(3)).padEnd(30, '<');
       }
       const docCountry = fixLetters(l1Aligned.slice(2, 5)).replace(/</g, '');
       const docCheck = verifyOrHealDocNum(l1Aligned.slice(5, 14), l1Aligned.slice(14, 15), docCountry);
 
-      const birthCheck = verifyOrHealDigits(l2.slice(0, 6), l2.slice(6, 7));
-      const expCheck = verifyOrHealDigits(l2.slice(8, 14), l2.slice(14, 15));
+      // Riallinea l2 anche se Tesseract raddoppia una cifra nella data di scadenza
+      let birthRawTd1 = l2.slice(0, 6), birthChkTd1 = l2.slice(6, 7);
+      let sexCharTd1 = l2.slice(7, 8);
+      let expRawTd1 = l2.slice(8, 14), expChkTd1 = l2.slice(14, 15);
+      let natRawTd1 = l2.slice(15, 18);
 
+      const l2Anchor = l2.match(/^([0-9OQDILZSB]{6})([0-9OQDILZSB])([MF<01])([0-9OQDILZSB]{6,8})([0-9OQDILZSB])([A-Z]{3})/);
+      if (l2Anchor) {
+        birthRawTd1 = l2Anchor.at(1);
+        birthChkTd1 = l2Anchor.at(2);
+        sexCharTd1 = l2Anchor.at(3);
+        const expBlock = l2Anchor.at(4);
+        expRawTd1 = expBlock.length === 6 ? expBlock : (expBlock.slice(0, 4) + expBlock.slice(-2));
+        expChkTd1 = l2Anchor.at(5);
+        natRawTd1 = l2Anchor.at(6);
+      }
+
+      const birthCheck = verifyOrHealDigits(birthRawTd1, birthChkTd1);
+      const expCheck = verifyOrHealDigits(expRawTd1, expChkTd1);
       const birthDate = parseMRZDate(birthCheck.value, false);
-      const sexRaw = fixLetters(l2.slice(7, 8));
+      const sexRaw = fixLetters(sexCharTd1);
       const sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
       const expDate = parseMRZDate(expCheck.value, true);
-      const nat = fixLetters(l2.slice(15, 18)).replace(/</g, '');
+      let nat = fixLetters(natRawTd1).replace(/</g, '');
+      if (!/^[A-Z]{3}$/.test(nat) && /^[A-Z]{3}$/.test(docCountry)) nat = docCountry;
 
       const cleanTd1Name = (str) => fixLetters(str || '')
         .replace(/<[CLKDE1<]{2,}$/g, '')
@@ -1071,11 +1101,14 @@
 
       let nameParts = l3.split('<<');
       if (nameParts.length < 2) {
+        nameParts = l3.split(/<[CLK1E]</);
+      }
+      if (nameParts.length < 2) {
         nameParts = l3.replace(/<+$/, '').split('<');
       }
       const cognome = cleanTd1Name(nameParts.at(0));
       const nome = cleanTd1Name(nameParts.slice(1).join(' '));
-
+         
       let finalDocNum = docCheck.value;
       let finalDocValid = docCheck.valid;
       // Nel DNI spagnolo (IDESP) il vero numero DNI (8 cifre + 1 lettera) è nella zona opzionale (pos. 16-24)
