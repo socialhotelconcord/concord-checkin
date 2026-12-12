@@ -890,24 +890,56 @@
     }
     return { value: clean6, valid: false };
   }
-  function verifyOrHealDocNum(rawDoc, rawCheck) {
+  function verifyOrHealDocNum(rawDoc, rawCheck, countryCode = '') {
     const check = fixDigits(rawCheck);
-    const padded = rawDoc.padEnd(9, '<');
+    let padded = rawDoc.padEnd(9, '<');
+
+    // Maschera strutturale CIE italiana (2 lettere + 5 cifre + 2 lettere, es. CA52307CX)
+    if (countryCode === 'ITA' && /^[A-Z0-9]{9}$/.test(padded)) {
+      const itaMask = fixLetters(padded.slice(0, 2)) + fixDigits(padded.slice(2, 7)) + fixLetters(padded.slice(7, 9));
+      if (computeMrzCheckDigit(itaMask) === check) {
+        return { value: itaMask.replace(/</g, ''), valid: true };
+      }
+      padded = itaMask;
+    }
+
     if (computeMrzCheckDigit(padded) === check) {
       return { value: padded.replace(/</g, ''), valid: true };
     }
+
     const variants = [
-      padded.replace(/O/g, '0').replace(/I/g, '1').replace(/B/g, '8').replace(/S/g, '5'),
-      padded.replace(/0/g, 'O').replace(/1/g, 'I')
+      padded.replace(/O/g, '0').replace(/Q/g, '0').replace(/D/g, '0').replace(/I/g, '1').replace(/L/g, '1').replace(/B/g, '8').replace(/S/g, '5').replace(/Z/g, '2').replace(/G/g, '6'),
+      padded.replace(/0/g, 'O').replace(/1/g, 'I').replace(/8/g, 'B').replace(/5/g, 'S').replace(/2/g, 'Z')
     ];
     for (const v of variants) {
       if (computeMrzCheckDigit(v) === check) {
         return { value: v.replace(/</g, ''), valid: true };
       }
     }
-    return { value: padded.replace(/</g, ''), valid: false };
-  }
 
+    // Guarigione singolo carattere guidata dal Check Digit ICAO 9303
+    const confusions = {
+      '0': ['O', 'Q', 'D'], 'O': ['0'], 'Q': ['0'], 'D': ['0'],
+      '1': ['I', 'L', '7'], 'I': ['1', 'L'], 'L': ['1', 'I'], '7': ['1', 'T'],
+      '2': ['Z'], 'Z': ['2'],
+      '5': ['S'], 'S': ['5'],
+      '6': ['G'], 'G': ['6', 'C'], 'C': ['G'],
+      '8': ['B'], 'B': ['8'],
+      'X': ['K'], 'K': ['X']
+    };
+    for (let i = 0; i < 9; i++) {
+      const ch = padded.charAt(i);
+      const alts = confusions[ch] || [];
+      for (const alt of alts) {
+        const candidate = padded.slice(0, i) + alt + padded.slice(i + 1);
+        if (computeMrzCheckDigit(candidate) === check) {
+          return { value: candidate.replace(/</g, ''), valid: true };
+        }
+      }
+    }
+
+    return { value: padded.replace(/</g, ''), valid: false };
+  }  
   function parseMRZDate(yymmdd, isExpiry = false) {
     const clean = fixDigits(yymmdd);
     if (!/^\d{6}$/.test(clean)) return '';
@@ -957,7 +989,15 @@
       const l3 = lines.at(lines.length - 1).padEnd(30, '<');
 
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
-      const docCheck = verifyOrHealDocNum(l1.slice(5, 14), l1.slice(14, 15));
+      // Riallinea l1 anche se il separatore '<' dopo C/I/A viene letto come L, 1, I, E, K, C (es. CLITA -> C<ITA)
+      let l1Aligned = l1;
+      const td1HeaderMatch = l1.match(/^([CIA])[<L1ICEK]{0,2}([A-Z]{3})(.*)$/);
+      if (td1HeaderMatch) {
+        l1Aligned = (td1HeaderMatch.at(1) + '<' + td1HeaderMatch.at(2) + td1HeaderMatch.at(3)).padEnd(30, '<');
+      }
+      const docCountry = fixLetters(l1Aligned.slice(2, 5)).replace(/</g, '');
+      const docCheck = verifyOrHealDocNum(l1Aligned.slice(5, 14), l1Aligned.slice(14, 15), docCountry);
+
       const birthCheck = verifyOrHealDigits(l2.slice(0, 6), l2.slice(6, 7));
       const expCheck = verifyOrHealDigits(l2.slice(8, 14), l2.slice(14, 15));
 
