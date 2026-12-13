@@ -647,41 +647,7 @@
       const text = (res.data.text || '').toUpperCase();
       console.log('RAW FRONT OCR:\n' + text);
       extractFrontFields(text);
-      badge.textContent = '✅ Fronte Letto';
-      badge.style.color = '#16a34a';
-    } catch (err) {
-      console.error(err);
-      badge.textContent = '⚠️ Fronte parziale';
-      setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
-    }
-  }  
-  async function runFrontOCR() {
-    const srcCanvas = document.getElementById('docCanvas');
-    if (!srcCanvas || srcCanvas.width === 0) return;
-
-    const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ OCR Fronte...';
-    badge.style.color = '#0284c7';
-
-    try {
-      const workCanvas = document.createElement('canvas');
-      const targetW = 1600;
-      const scale = srcCanvas.width < targetW ? (targetW / srcCanvas.width) : 1.25;
-      workCanvas.width = Math.round(srcCanvas.width * scale);
-      workCanvas.height = Math.round(srcCanvas.height * scale);
-      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
-      wCtx.imageSmoothingEnabled = true;
-      wCtx.drawImage(srcCanvas, 0, 0, workCanvas.width, workCanvas.height);
-
-      applyAdaptiveContrast(workCanvas, wCtx, false);
-
-      const res = await Tesseract.recognize(workCanvas, 'eng', {
-        tessedit_pageseg_mode: '6'
-      });
-      const text = (res.data.text || '').toUpperCase();
-      console.log('RAW FRONT OCR:\n' + text);
-      extractFrontFields(text);
-      badge.textContent = '✅ Fronte Letto';
+           badge.textContent = '✅ Fronte Letto';
       badge.style.color = '#16a34a';
     } catch (err) {
       console.error(err);
@@ -694,11 +660,24 @@
     const birthKnown = document.getElementById('fDataNascita').value.trim();
     const expKnown = document.getElementById('fScadenzaDoc').value.trim();
     const currYear = new Date().getFullYear();
-
-    const cleanOcrDateText = rawText.replace(/\b([0-3][0-9OQDILZSB])[\.\/\-]([0-1][0-9OQDILZSB])[\.\/\-]((?:19|20)[0-9OQDILZSB]{2})\b/g, (m, d, mo, y) => {
-    return fixDigits(d) + '/' + fixDigits(mo) + '/' + fixDigits(y);
+    const normalizeOcrYear = (yRaw) => {
+      const yClean = fixDigits(yRaw);
+      if (yClean.length === 4) return yClean;
+      if (yClean.length === 2) {
+        const yy = parseInt(yClean, 10);
+        const currYY = new Date().getFullYear() % 100;
+        return String(yy <= currYY + 15 ? 2000 + yy : 1900 + yy);
+      }
+      return '';
+    };
+    const cleanOcrDateText = rawText.replace(/\b([0-3][0-9OQDILZSB])[\.\/\-\s]+([0-1][0-9OQDILZSB])[\.\/\-\s]+((?:19|20)?[0-9OQDILZSB]{2})\b/g, (m, d, mo, y) => {
+      const dd = fixDigits(d);
+      const mm = fixDigits(mo);
+      const yyyy = normalizeOcrYear(y);
+      if (!yyyy || parseInt(dd, 10) < 1 || parseInt(dd, 10) > 31 || parseInt(mm, 10) < 1 || parseInt(mm, 10) > 12) return m;
+      return dd + '/' + mm + '/' + yyyy;
     });
-    const numDateRegex = /\b(\d{2})[\/\.\-\s,]+(\d{2})[\/\.\-\s,]+(19\d{2}|20\d{2})\b/g;
+    const numDateRegex = /\b(\d{2})[\/\.\-\s,]+(\d{2})[\/\.\-\s,]+(19\d{2}|20\d{2})\b/g;    
     const alphaDateRegex = /\b(\d{2})[\s\/\.\-]+([A-Z]{3,4})(?:[\s\/]+([A-Z]{3,4}))?[\s\/\.\-]+(19\d{2}|20\d{2})\b/g; 
     const monthMap = {
       GEN: '01', JAN: '01', ENE: '01',
