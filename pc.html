@@ -1128,7 +1128,7 @@
       document.getElementById('fTipoDoc').value = docType;
       fillField('fCognome', cognome, true);
       fillField('fNome', nome, true);
-      document.getElementById('fSesso').value = sex;
+      fillField('fSesso', sex, Boolean(sex));
       fillField('fDataNascita', birthDate, birthCheck.valid);
       fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
       const pInfoTd1 = mapIsoToProtel(nat);
@@ -1212,7 +1212,7 @@
     document.getElementById('fTipoDoc').value = 'PASSP';
     fillField('fCognome', cognome, true);
     fillField('fNome', nome, true);
-    document.getElementById('fSesso').value = sex;
+    fillField('fSesso', sex, Boolean(sex));
     fillField('fDataNascita', parseMRZDate(birthCheck.value, false), birthCheck.valid);
     fillField('fCittadinanza', nat, /^[A-Z]{3}$/.test(nat));
     const pInfoTd3 = mapIsoToProtel(nat);
