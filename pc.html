@@ -1094,13 +1094,13 @@
 
       let nameParts = l3.split('<<');
       if (nameParts.length < 2) {
-        nameParts = l3.split(/<[CLK1ES]</);
+        nameParts = l3.split(/(?:CC|<<|<[CLK1ES]<|C<|<C)/);
       }
       if (nameParts.length < 2) {
         nameParts = l3.replace(/<+$/, '').split('<');
       }
       const cognome = cleanTd1Name(nameParts.at(0));
-      const nome = cleanTd1Name(nameParts.slice(1).join(' '));
+      const nome = cleanTd1Name(nameParts.slice(1).join(' ').replace(/([A-Z]{3,})C([A-Z]{3,})/g, '$1 $2'));
          
       let finalDocNum = docCheck.value;
       let finalDocValid = docCheck.valid;
