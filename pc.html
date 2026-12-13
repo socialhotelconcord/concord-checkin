@@ -1023,9 +1023,13 @@
     }
     return `${dd}/${mm}/${yyyy}`;
   }
-
-  function fillField (id, val, isAuto = true) {
+  function fillField(id, val, isAuto = true) {
     const el = document.getElementById(id);
+    if (!el) return;
+    // Se il campo è già VERDE (auto-filled) e ha un valore, non sovrascriverlo né degradarlo a giallo
+    if (el.classList.contains('auto-filled') && el.value.trim() !== '') {
+      return;
+    }
     el.value = val || '';
     el.classList.remove('auto-filled', 'check-needed');
     if (val) {
@@ -1034,6 +1038,7 @@
       el.classList.add('check-needed');
     }
   }
+
     function parseMRZLines(lines) {
     if (lines.length < 2) return;
 
@@ -1267,8 +1272,26 @@
 
     guests.push(guest);
     localStorage.setItem('concord_guests_v1', JSON.stringify(guests));
-    renderGuestTable();
-    resetForm();
+       // Se l'operatore modifica a mano un campo, lo fissa subito in VERDE (auto-filled).
+  // Doppio click su un campo verde lo sblocca (torna giallo) se serve rileggerlo.
+  document.querySelectorAll('input, select').forEach(el => {
+    if (!el.id || !el.id.startsWith('f')) return;
+    el.addEventListener('input', () => {
+      el.classList.remove('check-needed');
+      if (el.value.trim() !== '') {
+        el.classList.add('auto-filled');
+      }
+    });
+    el.addEventListener('dblclick', () => {
+      if (el.classList.contains('auto-filled')) {
+        el.classList.remove('auto-filled');
+        el.classList.add('check-needed');
+      }
+    });
+  });
+
+  renderGuestTable();
+  startListening();
     clearDocumentImage();
     setBanner('✅ Ospite confermato in lista e foto distrutta dalla memoria! Pronto per il prossimo ospite.', '#e0f2fe', '#0284c7', '#0c4a6e');
   }
