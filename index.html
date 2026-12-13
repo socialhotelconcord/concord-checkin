@@ -230,11 +230,28 @@
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
+        const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 2560 },
+          height: { ideal: 1440 },
+          focusMode: { ideal: 'continuous' }
+        },
         audio: false
       });
       video.srcObject = stream;
+      const track = stream.getVideoTracks().at(0);
+      if (track && track.getCapabilities) {
+        const caps = track.getCapabilities();
+        const adv = [];
+        if (caps.focusMode && caps.focusMode.includes('continuous')) {
+          adv.push({ focusMode: 'continuous' });
+        }
+        if (adv.length > 0) {
+          track.applyConstraints({ advanced: adv }).catch(() => {});
+        }
+      }
+
       streamActive = true;
       document.getElementById('btnStartCam').style.display = 'none';
       document.getElementById('btnSnap').style.display = 'flex';
@@ -273,13 +290,16 @@
     const cropY = Math.round(visY + (visH - cropH) / 2);
 
     const canvas = document.createElement('canvas');
-    canvas.width = 1280;
-    canvas.height = Math.round(1280 * (cropH / cropW));
+    const targetW = Math.min(Math.max(cropW, 1800), 2200);
+    canvas.width = targetW;
+    canvas.height = Math.round(targetW * (cropH / cropW));
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
-      const sideToSend = currentStep;
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    const sideToSend = currentStep;
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
     sendImageToPC(dataUrl, sideToSend);
   }
 
