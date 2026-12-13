@@ -1045,8 +1045,8 @@
     const lastLine = lines.at(lines.length - 1);
     const prevLine = lines.at(lines.length - 2);
 
-    // Riconoscimento blindato CIE/ID (TD1: 3 righe corte <= 35 car., anche se C< viene letto CL o C1)
-    const looksLikeTd1Start = lines.at(0).length <= 35 && /^([CIA][<L1I]|[CIA][A-Z]{3})/.test(lines.at(0));
+        // Riconoscimento blindato CIE/ID (TD1: 3 righe corte <= 35 car., anche se ID/C< viene letto 1D/CL/C1)
+    const looksLikeTd1Start = lines.at(0).length <= 35 && /^([CIA1][<L1ID]|[CIA1][A-Z]{3})/.test(lines.at(0));
     const looksLikeTd1Bottom = lastLine.length <= 35 && prevLine.length <= 35 && /^\d{6}[0-9OQDILZSB][MF<01]\d{6}/.test(fixDigits(prevLine.slice(0, 7)) + fixLetters(prevLine.slice(7, 8)) + fixDigits(prevLine.slice(8, 14)));
 
     if ((looksLikeTd1Start || looksLikeTd1Bottom) && lines.length < 3) {
@@ -1060,14 +1060,17 @@
       const l3 = lines.at(lines.length - 1).padEnd(30, '<');
 
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
-      // Riallinea l1 con precisione: cerca prima ITA/paesi noti dopo C/I/A + 1 carattere separatore
+      
+          // Riallinea l1 universalmente per qualsiasi Paese ISO3 (gestendo anche ID letto come 1D o C< letto CL/C1)
       let l1Aligned = l1;
-      const itaDirectMatch = l1.match(/^([CIA]).?(ITA)(.*)$/);
-      const td1HeaderMatch = itaDirectMatch || l1.match(/^([CIA])[<L1ICEK]?([A-Z]{3})(.*)$/);
+      const normalizedStart = l1.replace(/^1D/, 'ID').replace(/^([CIA])[L1CEK]([A-Z]{3})/, '$1<$2');
+      const td1HeaderMatch = normalizedStart.match(/^([CIA])[<D]?([A-Z]{3})(.*)$/);
       if (td1HeaderMatch) {
-        l1Aligned = (td1HeaderMatch.at(1) + '<' + td1HeaderMatch.at(2) + td1HeaderMatch.at(3)).padEnd(30, '<');
+        const sep = td1HeaderMatch.at(1) === 'I' ? 'D' : '<';
+        l1Aligned = (td1HeaderMatch.at(1) + sep + td1HeaderMatch.at(2) + td1HeaderMatch.at(3)).padEnd(30, '<');
       }
       const docCountry = fixLetters(l1Aligned.slice(2, 5)).replace(/</g, '');
+
       const docCheck = verifyOrHealDocNum(l1Aligned.slice(5, 14), l1Aligned.slice(14, 15), docCountry);
 
       // Riallinea l2 anche se Tesseract raddoppia una cifra nella data di scadenza
@@ -1093,8 +1096,14 @@
       const sexRaw = fixLetters(sexCharTd1);
       const sex = (sexRaw === 'M' || sexRaw === 'F') ? sexRaw : '';
       const expDate = parseMRZDate(expCheck.value, true);
+      
       let nat = fixLetters(natRawTd1).replace(/</g, '');
-      if (!/^[A-Z]{3}$/.test(nat) && /^[A-Z]{3}$/.test(docCountry)) nat = docCountry;
+      const isKnownIso = (code) => /^[A-Z]{3}$/.test(code) && mapIsoToProtel(code).stato !== '';
+      if (!isKnownIso(nat) && isKnownIso(docCountry)) {
+        nat = docCountry;
+      } else if (!/^[A-Z]{3}$/.test(nat) && /^[A-Z]{3}$/.test(docCountry)) {
+        nat = docCountry;
+      }
 
       const cleanTd1Name = (str) => fixLetters(str || '')
         .replace(/<[CLKDE1<]{2,}$/g, '')
@@ -1106,7 +1115,7 @@
 
       let nameParts = l3.split('<<');
       if (nameParts.length < 2) {
-        nameParts = l3.split(/<[CLK1E]</);
+        nameParts = l3.split(/<[CLK1ES]</);
       }
       if (nameParts.length < 2) {
         nameParts = l3.replace(/<+$/, '').split('<');
