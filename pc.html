@@ -762,13 +762,18 @@
     if (releaseDate && !document.getElementById('fDataRilascioDoc').value) {
       fillField('fDataRilascioDoc', releaseDate, true);
     }
-    if (!document.getElementById('fLuogoNascita').value) {
-      const cityProvMatch = rawText.match(/\b([A-Z]{3,}(?:\s+[A-Z]{2,})*\s*\([A-Z]{2}\))/);
+       if (!document.getElementById('fLuogoNascita').value) {
+      const cityProvMatch = rawText.match(/([A-Z']{2,}(?:\s+[A-Z']{2,}){0,2}\s*\([A-Z]{2}\))/);
       if (cityProvMatch && !/(RESIDENZA|INDIRIZZO|VIA|CORSO|PIAZZA)/i.test(cityProvMatch.at(1))) {
-        fillField('fLuogoNascita', cityProvMatch.at(1).replace(/\s+/g, ' ').trim(), true);
+        const cleanBirthCity = cityProvMatch.at(1)
+          .replace(/^(?:.*?\b(?:BIRTH|NASCITA|DATE|DATA|PLACE|LUOGO|OF|AND|DI|E|GTM)\b\s*)+/i, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleanBirthCity.length >= 4) {
+          fillField('fLuogoNascita', cleanBirthCity, true);
+        }
       }
     }
-
     if (!document.getElementById('fLuogoNascita').value) {
       for (let i = 0; i < lines.length; i++) {
         if (/(LUOGO.*NASCITA|PLACE.*BIRTH|LIEU.*NAISSANCE|GEBURTSORT|NASCITA)/i.test(lines[i])) {
@@ -879,29 +884,22 @@
         let cittaPart = '';
         const streetRx = /\b(VIA|VIALE|CORSO|PIAZZA|PIAZZALE|STRADA|VICOLO|LARGO|CONTRADA|LOCALITA|FRAZIONE|RUE|AVENUE|BOULEVARD|STREET|ROAD|STRASSE|PLATZ|CALLE|AVENIDA)\b/i;
 
-          for (const part of cleanedParts) {
-          if (streetRx.test(part) && !viaPart) {
-            // Caso CIE italiana su riga unica: es. "VIA ROMA 12 TORINO (TO)" o "CORSO FRANCIA 104/A TORINO (TO)"
-            const singleLineMatch = part.match(/^(.+?\b(?:\d+[A-Z]?|SNC))\s+([A-Z\s\-']{2,}?)(?:\s*\([A-Z]{2}\))?$/i);
-            if (singleLineMatch && !cittaPart) {
-              viaPart = singleLineMatch.at(1).trim();
-              cittaPart = singleLineMatch.at(2).replace(/\b\d{5}\b/g, '').trim();
-            } else {
-              viaPart = part;
-            }
-          } else if (!cittaPart) {
+               const fullAddress = cleanedParts.join(' ').replace(/\s+/g, ' ').trim();
+        for (const part of cleanedParts) {
+          if (!streetRx.test(part) && !cittaPart) {
             cittaPart = part.replace(/\b\d{5}\b/g, '').replace(/\([A-Z]{2}\)/g, '').replace(/\s+/g, ' ').trim();
           }
         }
-        if (!viaPart && cleanedParts.length === 1) {
-          viaPart = cleanedParts.at(0);
+        if (!cittaPart) {
+          const cityTail = fullAddress.match(/\b([A-Z']{3,})\s*\([A-Z]{2}\)/);
+          if (cityTail) cittaPart = cityTail.at(1).trim();
         }
         if (cittaPart && !document.getElementById('fCittaResidenza').value) {
           fillField('fCittaResidenza', cittaPart, true);
         }
-        if (viaPart && !document.getElementById('fViaResidenza').value) {
-          fillField('fViaResidenza', viaPart, true);
-        }
+        if (fullAddress && !document.getElementById('fViaResidenza').value) {
+          fillField('fViaResidenza', fullAddress, true);
+        } 
       }
     }
 
@@ -1124,16 +1122,13 @@
         .replace(/\s+/g, ' ')
         .trim();
 
-      let nameParts = l3Trimmed.split('<<');
-      if (nameParts.length < 2) {
-        nameParts = l3Trimmed.split(/(?:<<|CC|CS|SC|CL|LC|SL|LS|KL|LK|<[CLK1ES]<|C<|<C)/);
-      }
+           let nameParts = l3Trimmed.split(/(?:<<|C<|<C|CC|CS|SC|CL|LC|SL|LS|KL|LK|<[CLK1ES]<)/);
       if (nameParts.length < 2) {
         nameParts = l3Trimmed.replace(/<+$/, '').split('<');
       }
       const cognome = cleanTd1Name(nameParts.at(0));
-      const nome = cleanTd1Name(nameParts.slice(1).join(' ').replace(/([A-Z]{3,})C([A-Z]{3,})/g, '$1 $2'));    
-         
+      const nome = cleanTd1Name(nameParts.slice(1).join(' ').replace(/([A-Z]{3,})C([A-Z]{3,})/g, '$1 $2'));
+        
       let finalDocNum = docCheck.value;
       let finalDocValid = docCheck.valid;
       // Nel DNI spagnolo (IDESP) il vero numero DNI (8 cifre + 1 lettera) è nella zona opzionale (pos. 16-24)
