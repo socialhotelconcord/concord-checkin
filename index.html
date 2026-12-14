@@ -61,15 +61,22 @@
       border-color: #38bdf8;
       justify-content: flex-start;
     }
-    .mrz-guide span {
+       .mrz-guide span {
       font-size: 10px; font-weight: 800; color: #fde047; text-transform: uppercase;
       letter-spacing: 0.5px; text-shadow: 0 1px 2px #000;
     }
     .mrz-guide.front-mode span { color: #7dd3fc; }
+    .addr-zone-hint {
+      margin-bottom: auto; padding: 4px 6px;
+      border-bottom: 1px dashed rgba(253, 224, 71, 0.55);
+      font-size: 10px; font-weight: 700; color: rgba(253, 224, 71, 0.85);
+      letter-spacing: 0.4px; text-shadow: 0 1px 2px #000;
+    }
     .mrz-lines-hint {
       font-family: monospace; font-size: 12px; color: rgba(255,255,255,0.75);
       letter-spacing: 2px; text-align: center;
     }
+
     .btn-activate-cam {
       position: absolute; z-index: 3; top: 50%; left: 50%; transform: translate(-50%, -50%);
       background: #c59b27; color: #000; border: none; padding: 14px 18px; border-radius: 10px;
@@ -126,8 +133,9 @@
 
     <div class="viewfinder-wrap" id="vfWrap">
       <video id="videoFeed" autoplay playsinline muted></video>
-      <div class="mrz-guide" id="mrzGuide">
-        <span id="guideTitle">ALLINEA QUI LE 2/3 RIGHE CON &lt;&lt;&lt;</span>
+          <div class="mrz-guide" id="mrzGuide">
+        <div class="addr-zone-hint" id="addrHint">FASCIA ALTA: INDIRIZZO DI RESIDENZA (CIE)</div>
+        <span id="guideTitle">INQUADRA TUTTO IL RETRO (RIGHE &lt;&lt;&lt; IN BASSO)</span>
         <div class="mrz-lines-hint" id="guideHint">IDITA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<br>ROSSI&lt;&lt;MARIO&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</div>
       </div>
       <button type="button" class="btn-activate-cam" id="btnStartCam" onclick="startCamera()">
@@ -196,7 +204,8 @@
       pill.textContent = 'SCATTO SINGOLO — INQUADRA LATO MRZ (<<<)';
       btn.textContent = '📸 SCATTA E INVIA MRZ';
     }
-    document.getElementById('guideTitle').textContent = 'ALLINEA QUI LE 2/3 RIGHE CON <<<';
+        document.getElementById('addrHint').style.display = 'block';
+    document.getElementById('guideTitle').textContent = 'INQUADRA TUTTO IL RETRO (RIGHE <<< IN BASSO)';
     document.getElementById('guideHint').style.display = 'block';
   }
 
@@ -210,8 +219,9 @@
     pill.textContent = 'STEP 2/2 — ORA INQUADRA IL FRONTE (DATI)';
     pill.classList.add('step-front');
     guide.classList.add('front-mode');
+    document.getElementById('addrHint').style.display = 'none';
     document.getElementById('guideTitle').textContent = 'INQUADRA IL FRONTE DEL DOCUMENTO';
-    document.getElementById('guideHint').style.display = 'none';
+    document.getElementById('guideHint').style.display = 'none';    
     btn.textContent = '📸 SCATTA FRONTE E COMPLETA DATI';
     btn.classList.add('front-btn');
     skip.style.display = 'block';
@@ -288,9 +298,8 @@
     const cropW = Math.round(visW * 0.94);
     const cropH = Math.round(visH * 0.82);
     const cropY = Math.round(visY + (visH - cropH) / 2);
-
     const canvas = document.createElement('canvas');
-    const targetW = Math.min(Math.max(cropW, 1800), 2200);
+    const targetW = Math.min(Math.max(cropW, 2000), 2400);
     canvas.width = targetW;
     canvas.height = Math.round(targetW * (cropH / cropW));
     const ctx = canvas.getContext('2d');
@@ -299,7 +308,7 @@
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
     const sideToSend = currentStep;
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     sendImageToPC(dataUrl, sideToSend);
   }
 
