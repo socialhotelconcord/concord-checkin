@@ -2,9 +2,37 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
-  <script src="tesseract.min.js"></script>
+   <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
   <script src="xlsx.full.min.js"></script>
+  <script type="module">
+    import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.mjs';
+    import { PaddleOcrService } from 'https://cdn.jsdelivr.net/npm/ppu-paddle-ocr@3.0.1/dist/web/index.mjs';
+
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+    window.__paddleReadyPromise = (async () => {
+      const [detRes, recRes, dictRes] = await Promise.all([
+        fetch('./models/det.onnx'),
+        fetch('./models/rec.onnx'),
+        fetch('./models/dict.txt')
+      ]);
+      if (!detRes.ok || !recRes.ok || !dictRes.ok) {
+        throw new Error('Impossibile caricare i file da ./models/ (verifica nome cartella minuscolo)');
+      }
+      const detBuffer = await detRes.arrayBuffer();
+      const recBuffer = await recRes.arrayBuffer();
+      const dictText = await dictRes.text();
+      const dictLines = dictText.split(/\r?\n/);
+
+      const service = new PaddleOcrService({
+        ort,
+        detection: { modelBuffer: detBuffer },
+        recognition: { modelBuffer: recBuffer, charactersDictionary: dictLines }
+      });
+      await service.initialize();
+      window.__paddleService = service;
+      return service;
+    })();
+  </script>
   <style>
     :root {
       --navy: #0f2537;
@@ -537,95 +565,99 @@
       .map(normalizeMrzLine)
       .filter(l => l.length >= 25 && (l.includes('<') || /[0-9OQDILZSB]{6}[0-9A-Z][MF<][0-9OQDILZSB]{6}/.test(l)));
   }
+  async function runPaddleText(canvas) {
+    const service = window.__paddleService || (await window.__paddleReadyPromise);
+    const out = await service.recognize(canvas);
+    const items = Array.isArray(out) ? out : (out && out.results ? out.results : []);
+    const normalized = items
+      .map(it => {
+        const text = (it.text || '').trim();
+        const b = it.box || {};
+        const y = typeof b.y === 'number' ? b.y : (Array.isArray(b) && b.at(0) ? b.at(0).at(1) : 0);
+        const x = typeof b.x === 'number' ? b.x : (Array.isArray(b) && b.at(0) ? b.at(0).at(0) : 0);
+        const h = typeof b.height === 'number' ? b.height : 20;
+        return { text, x, y, h };
+      })
+      .filter(it => it.text.length > 0);
+
+    normalized.sort((a, b) => a.y - b.y);
+    const rows = [];
+    for (const item of normalized) {
+      const lastRow = rows.at(rows.length - 1);
+      if (lastRow && Math.abs(item.y - lastRow.y) <= Math.max(12, item.h * 0.55)) {
+        lastRow.items.push(item);
+      } else {
+        rows.push({ y: item.y, items: Array.of(item) });
+      }
+    }
+    return rows
+      .map(r => r.items.sort((a, b) => a.x - b.x).map(i => i.text).join(' '))
+      .join('\n');
+  }
 
   async function runMrzOCR() {
-    const srcCanvas = document.getElementById('docCanvas');
-    if (!srcCanvas || srcCanvas.width === 0) return;
+    const rawBack = buildRawRotatedCanvas('mrz');
+    if (!rawBack || rawBack.width === 0) return;
 
     const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ Lettura MRZ...';
+    badge.textContent = '⏳ PaddleOCR Retro...';
     badge.style.color = '#d97706';
 
     try {
-      const stripCanvas = document.createElement('canvas');
-      const cropY = Math.round(srcCanvas.height * 0.55);
-      const srcH = srcCanvas.height - cropY;
-      const scale = 2.5;
-      stripCanvas.width = Math.round(srcCanvas.width * scale);
-      stripCanvas.height = Math.round(srcH * scale);
-      const sCtx = stripCanvas.getContext('2d');
-      sCtx.imageSmoothingEnabled = true;
-      sCtx.drawImage(
-        srcCanvas, 0, cropY, srcCanvas.width, srcH,
-        0, 0, stripCanvas.width, stripCanvas.height
-      );
+      // PaddleOCR legge tutto il retro nitido in un colpo solo (MRZ in basso + residenza in alto)
+      const workCanvas = document.createElement('canvas');
+      const targetW = rawBack.width < 1400 ? 1600 : rawBack.width;
+      const scale = targetW / rawBack.width;
+      workCanvas.width = Math.round(rawBack.width * scale);
+      workCanvas.height = Math.round(rawBack.height * scale);
+      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      wCtx.imageSmoothingEnabled = true;
+      wCtx.drawImage(rawBack, 0, 0, workCanvas.width, workCanvas.height);
 
-      let res = await Tesseract.recognize(stripCanvas, 'eng', {
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-        tessedit_pageseg_mode: '6'
-      });
-      let lines = extractMrzLinesFromText(res.data.text || '');
+      const fullBackText = (await runPaddleText(workCanvas)).toUpperCase();
+      console.log('PADDLE FULL BACK OCR:\n' + fullBackText);
 
+      let lines = extractMrzLinesFromText(fullBackText);
+
+      // Fallback mirato solo sulla fascia bassa MRZ se serve
       if (lines.length < 3 && !(lines.length === 2 && lines.at(0).length >= 38)) {
-        const wideCanvas = document.createElement('canvas');
-        const wideY = Math.round(srcCanvas.height * 0.42);
-        const wideH = srcCanvas.height - wideY;
-        wideCanvas.width = srcCanvas.width * 2;
-        wideCanvas.height = wideH * 2;
-        const wCtx = wideCanvas.getContext('2d');
-        wCtx.drawImage(srcCanvas, 0, wideY, srcCanvas.width, wideH, 0, 0, wideCanvas.width, wideCanvas.height);
-
-        res = await Tesseract.recognize(wideCanvas, 'eng', {
-          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
-          tessedit_pageseg_mode: '6'
-        });
-        const wideLines = extractMrzLinesFromText(res.data.text || '');
-        if (wideLines.length > lines.length) lines = wideLines;
+        const stripCanvas = document.createElement('canvas');
+        const cropY = Math.round(rawBack.height * 0.48);
+        const srcH = rawBack.height - cropY;
+        stripCanvas.width = Math.round(rawBack.width * 2);
+        stripCanvas.height = Math.round(srcH * 2);
+        const sCtx = stripCanvas.getContext('2d');
+        sCtx.imageSmoothingEnabled = true;
+        sCtx.drawImage(rawBack, 0, cropY, rawBack.width, srcH, 0, 0, stripCanvas.width, stripCanvas.height);
+        const stripText = (await runPaddleText(stripCanvas)).toUpperCase();
+        const stripLines = extractMrzLinesFromText(stripText);
+        if (stripLines.length > lines.length) lines = stripLines;
       }
 
       document.getElementById('mrzBox').value = lines.join('\n');
 
       if (lines.length >= 2) {
         parseMRZLines(lines);
-        // Parte alta del retro presa dall'immagine ORIGINALE nitida (non binarizzata MRZ)
-        const rawBack = buildRawRotatedCanvas('mrz');
-        if (rawBack) {
-          const topH = Math.round(rawBack.height * 0.62);
-          if (topH > 60) {
-            const topCanvas = document.createElement('canvas');
-            const scaleTop = rawBack.width < 1200 ? 2 : 1.5;
-            topCanvas.width = Math.round(rawBack.width * scaleTop);
-            topCanvas.height = Math.round(topH * scaleTop);
-            const tCtx = topCanvas.getContext('2d', { willReadFrequently: true });
-            tCtx.imageSmoothingEnabled = true;
-            tCtx.drawImage(rawBack, 0, 0, rawBack.width, topH, 0, 0, topCanvas.width, topCanvas.height);
-            applyAdaptiveContrast(topCanvas, tCtx, false);
-            const topRes = await Tesseract.recognize(topCanvas, 'eng', { tessedit_pageseg_mode: '6' });
-            const topText = (topRes.data.text || '').toUpperCase();
-            console.log('RAW BACK TOP OCR:\n' + topText);
-            extractFrontFields(topText);
-          }
-        }
+        extractFrontFields(fullBackText);
         badge.textContent = '✅ Retro Letto';
         badge.style.color = '#16a34a';
       } else {
         badge.textContent = '⚠️ MRZ parziale';
         badge.style.color = '#dc2626';
-        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare/cambiare contrasto o correggi nel box.', '#fef3c7', '#d97706', '#92400e');
+        setBanner('⚠️ MRZ non rilevata nitidamente. Prova a ruotare o correggi nel box.', '#fef3c7', '#d97706', '#92400e');
       }
     } catch (err) {
       console.error(err);
       badge.textContent = '❌ Errore OCR';
-      setBanner('❌ Errore motore OCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
+      setBanner('❌ Errore motore PaddleOCR: ' + err.message, '#fee2e2', '#dc2626', '#991b1b');
     }
   }
-
-  async function runFrontOCR() {
+   async function runFrontOCR() {
     const rawFront = buildRawRotatedCanvas('front');
     if (!rawFront || rawFront.width === 0) return;
 
     const badge = document.getElementById('ocrBadge');
-    badge.textContent = '⏳ OCR Fronte...';
+    badge.textContent = '⏳ PaddleOCR Fronte...';
     badge.style.color = '#0284c7';
 
     try {
@@ -638,16 +670,10 @@
       wCtx.imageSmoothingEnabled = true;
       wCtx.drawImage(rawFront, 0, 0, workCanvas.width, workCanvas.height);
 
-      // Un solo passaggio morbido sull'immagine originale (evita la doppia compressione)
-      applyAdaptiveContrast(workCanvas, wCtx, false);
-
-      const res = await Tesseract.recognize(workCanvas, 'eng', {
-        tessedit_pageseg_mode: '6'
-      });
-      const text = (res.data.text || '').toUpperCase();
-      console.log('RAW FRONT OCR:\n' + text);
+      const text = (await runPaddleText(workCanvas)).toUpperCase();
+      console.log('PADDLE FRONT OCR:\n' + text);
       extractFrontFields(text);
-           badge.textContent = '✅ Fronte Letto';
+      badge.textContent = '✅ Fronte Letto';
       badge.style.color = '#16a34a';
     } catch (err) {
       console.error(err);
