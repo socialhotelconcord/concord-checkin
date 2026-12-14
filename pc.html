@@ -5,6 +5,7 @@
    <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
   <script src="xlsx.full.min.js"></script>
      <script>
+     <script>
     window.__initPaddleOcr = async function () {
       if (window.__paddleService) return window.__paddleService;
       if (window.__paddleInitInFlight) return window.__paddleInitInFlight;
@@ -19,17 +20,11 @@
           throw new Error('PaddleOcrService non caricato dal CDN');
         }
 
-        let folder = './models';
-        const probe = await fetch(folder + '/dict.txt');
-        if (!probe.ok) {
-          folder = './Models';
-        }
-
         const service = new PaddleOcrService({
           model: {
-            detection: folder + '/det.onnx',
-            recognition: folder + '/rec.onnx',
-            charactersDictionary: folder + '/dict.txt'
+            detection: './models/PP-OCRv5_mobile_det_infer.onnx',
+            recognition: './models/rec.onnx',
+            charactersDictionary: './models/dict.txt'
           },
           recognition: { minimumConfidence: 0.3 }
         });
