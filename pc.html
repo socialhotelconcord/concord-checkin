@@ -796,15 +796,31 @@
         }
       }
     }   
-
-    if (!document.getElementById('fRilascioDoc').value) {
+        if (!document.getElementById('fRilascioDoc').value) {
       for (let i = 0; i < lines.length; i++) {
-        if (/(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY|AUTHORITY|AUTORITA)/i.test(lines[i])) {
-          let ente = lines[i];
-          if (/^(AUTHORITY|AUTORITA|ENTE|ISSUING)/i.test(ente) && lines[i + 1]) {
-            ente = lines[i + 1];
+        const lineCurr = lines.at(i) || '';
+        // Caso specifico CIE Italiana Fronte: il Comune emettitore (es. TORINO) è sulla riga subito dopo IDENTITY CARD
+        if (/(IDENTITY\s*CARD|CARTA\s*D.IDENTIT)/i.test(lineCurr)) {
+          for (let k = 1; k <= 2; k++) {
+            const nextCand = (lines.at(i + k) || '')
+              .replace(/\bCA\d{5}[A-Z]{2}\b/g, '')
+              .replace(/[^A-Z\s\-']/g, '')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (nextCand.length >= 3 && !/(COGNOME|SURNAME|NOME|NAME|REPUBBLICA|MINISTERO)/i.test(nextCand)) {
+              fillField('fRilascioDoc', 'COMUNE DI ' + nextCand, true);
+              break;
+            }
           }
-          const matchEnte = ente.match(/(COMUNE\s+DI\s+[A-Z\s\-']+|MINISTERO\s+[A-Z\s\-']+|QUESTURA\s+DI\s+[A-Z\s\-']+)/i);
+          if (document.getElementById('fRilascioDoc').value) break;
+        }
+        if (/(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY|AUTHORITY|AUTORITA)/i.test(lineCurr)) {
+          if (/MINISTERO\s+DELL.INTERNO/i.test(lineCurr)) continue;
+          let ente = lineCurr;
+          if (/^(AUTHORITY|AUTORITA|ENTE|ISSUING)/i.test(ente) && lines.at(i + 1)) {
+            ente = lines.at(i + 1);
+          }
+          const matchEnte = ente.match(/(COMUNE\s+DI\s+[A-Z\s\-']+|QUESTURA\s+DI\s+[A-Z\s\-']+)/i);
           const cleanedEnte = (matchEnte ? matchEnte.at(1) : ente)
             .replace(/\b(EMISSIONE|ISSUING|SCADENZA|EXPIRY)\b.*/i, '')
             .replace(/[^A-Z0-9\s\.\-']/g, '')
@@ -823,7 +839,9 @@
       let rawAddrLines = [];
 
       for (let i = 0; i < lines.length; i++) {
-        if (/(RESIDENZA|RESIDENCE|INDIRIZZO|ADDRESS|ADRESSE|WOHNORT|DOMICILIO)/i.test(lines[i])) {
+        const currLine = lines.at(i) || '';
+        if (/(RES[I1L]DENZ[A4]|RES[I1L]DENCE|[I1L]ND[I1L]R[I1L]ZZO|ADDRESS|ADRESSE|WOHNORT|DOMICILIO)/i.test(currLine)) {
+
           // Se c'è già testo sulla stessa riga dopo l'etichetta
           const sameLine = lines[i].replace(/.*(?:RESIDENZA|RESIDENCE|INDIRIZZO|ADDRESS|ADRESSE|WOHNORT|DOMICILIO)[\s:\/\-]*/i, '').trim();
           if (sameLine.length >= 4 && !stopWords.test(sameLine)) rawAddrLines.push(sameLine);
@@ -861,9 +879,16 @@
         let cittaPart = '';
         const streetRx = /\b(VIA|VIALE|CORSO|PIAZZA|PIAZZALE|STRADA|VICOLO|LARGO|CONTRADA|LOCALITA|FRAZIONE|RUE|AVENUE|BOULEVARD|STREET|ROAD|STRASSE|PLATZ|CALLE|AVENIDA)\b/i;
 
-        for (const part of cleanedParts) {
+          for (const part of cleanedParts) {
           if (streetRx.test(part) && !viaPart) {
-            viaPart = part;
+            // Caso CIE italiana su riga unica: es. "VIA ROMA 12 TORINO (TO)" o "CORSO FRANCIA 104/A TORINO (TO)"
+            const singleLineMatch = part.match(/^(.+?\b(?:\d+[A-Z]?|SNC))\s+([A-Z\s\-']{2,}?)(?:\s*\([A-Z]{2}\))?$/i);
+            if (singleLineMatch && !cittaPart) {
+              viaPart = singleLineMatch.at(1).trim();
+              cittaPart = singleLineMatch.at(2).replace(/\b\d{5}\b/g, '').trim();
+            } else {
+              viaPart = part;
+            }
           } else if (!cittaPart) {
             cittaPart = part.replace(/\b\d{5}\b/g, '').replace(/\([A-Z]{2}\)/g, '').replace(/\s+/g, ' ').trim();
           }
@@ -1040,16 +1065,18 @@
 
       const docType = l1.startsWith('P') ? 'PASSP' : 'IDENT';
       
-          // Riallinea l1 universalmente per qualsiasi Paese ISO3 (gestendo anche ID letto come 1D o C< letto CL/C1)
-      let l1Aligned = l1;
-      const normalizedStart = l1.replace(/^1D/, 'ID').replace(/^([CIA])[L1CEK]([A-Z]{3})/, '$1<$2');
-      const td1HeaderMatch = normalizedStart.match(/^([CIA])[<D]?([A-Z]{3})(.*)$/);
+       // Riallinea l1 universalmente per qualsiasi Paese ISO3 (incluso IDITA letto LITA/1DITA/ID1TA)
+      let l1Aligned = l1
+        .replace(/^[L1I][D0O][1IL]?TA/, 'IDITA')
+        .replace(/^1D/, 'ID')
+        .replace(/^([CIA])[L1CEK]([A-Z]{3})/, '$1<$2');
+      const td1HeaderMatch = l1Aligned.match(/^([CIA])[<D]?([A-Z]{3})(.*)$/);
       if (td1HeaderMatch) {
         const sep = td1HeaderMatch.at(1) === 'I' ? 'D' : '<';
         l1Aligned = (td1HeaderMatch.at(1) + sep + td1HeaderMatch.at(2) + td1HeaderMatch.at(3)).padEnd(30, '<');
       }
       const docCountry = fixLetters(l1Aligned.slice(2, 5)).replace(/</g, '');
-
+  
       const docCheck = verifyOrHealDocNum(l1Aligned.slice(5, 14), l1Aligned.slice(14, 15), docCountry);
 
       // Riallinea l2 anche se Tesseract raddoppia una cifra nella data di scadenza
@@ -1083,24 +1110,29 @@
       } else if (!/^[A-Z]{3}$/.test(nat) && /^[A-Z]{3}$/.test(docCountry)) {
         nat = docCountry;
       }
+      // Tronca subito i caratteri di riempimento finali (es. <<<SLCLLLLLLS o <<<CCCCCC)
+      const l3Trimmed = l3
+        .replace(/<{2,}[A-Z0-9<]*$/, '')
+        .replace(/<[CLKDES1<]{3,}$/, '')
+        .replace(/[CLKDES]{5,}$/, '');
 
       const cleanTd1Name = (str) => fixLetters(str || '')
-        .replace(/<[CLKDE1<]{2,}$/g, '')
+        .replace(/<[CLKDES1<]{2,}$/g, '')
         .replace(/</g, ' ')
-        .replace(/\b[CLK]{2,}\b/g, '')
+        .replace(/\b[CLKDES]{2,}\b/g, '')
         .replace(/\s+[CLKDE]$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
 
-      let nameParts = l3.split('<<');
+      let nameParts = l3Trimmed.split('<<');
       if (nameParts.length < 2) {
-        nameParts = l3.split(/(?:CC|<<|<[CLK1ES]<|C<|<C)/);
+        nameParts = l3Trimmed.split(/(?:<<|CC|CS|SC|CL|LC|SL|LS|KL|LK|<[CLK1ES]<|C<|<C)/);
       }
       if (nameParts.length < 2) {
-        nameParts = l3.replace(/<+$/, '').split('<');
+        nameParts = l3Trimmed.replace(/<+$/, '').split('<');
       }
       const cognome = cleanTd1Name(nameParts.at(0));
-      const nome = cleanTd1Name(nameParts.slice(1).join(' ').replace(/([A-Z]{3,})C([A-Z]{3,})/g, '$1 $2'));
+      const nome = cleanTd1Name(nameParts.slice(1).join(' ').replace(/([A-Z]{3,})C([A-Z]{3,})/g, '$1 $2'));    
          
       let finalDocNum = docCheck.value;
       let finalDocValid = docCheck.valid;
