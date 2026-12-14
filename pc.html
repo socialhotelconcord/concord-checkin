@@ -4,52 +4,34 @@
   <meta charset="UTF-8">
    <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
   <script src="xlsx.full.min.js"></script>
-    <script>
+     <script>
     window.__initPaddleOcr = async function () {
       if (window.__paddleService) return window.__paddleService;
       if (window.__paddleInitInFlight) return window.__paddleInitInFlight;
 
       window.__paddleInitInFlight = (async () => {
         const cdnBase = ['https:', '', 'cdn.jsdelivr.net', 'npm'].join('/');
-        const ortUrl = cdnBase + '/onnxruntime-web@1.20.1/dist/ort.min.mjs';
-        const ppuUrl = cdnBase + '/ppu-paddle-ocr@3.0.1/dist/web/index.mjs';
+        const ppuUrl = cdnBase + '/ppu-paddle-ocr/web/+esm';
 
-        const ort = await import(ortUrl);
         const ppuMod = await import(ppuUrl);
         const PaddleOcrService = ppuMod.PaddleOcrService || (ppuMod.default && ppuMod.default.PaddleOcrService);
         if (!PaddleOcrService) {
-          throw new Error('Modulo PaddleOcrService non trovato nel pacchetto web');
+          throw new Error('PaddleOcrService non caricato dal CDN');
         }
-
-        ort.env.wasm.wasmPaths = cdnBase + '/onnxruntime-web@1.20.1/dist/';
 
         let folder = './models';
-        let probe = await fetch(folder + '/dict.txt');
+        const probe = await fetch(folder + '/dict.txt');
         if (!probe.ok) {
           folder = './Models';
-          probe = await fetch(folder + '/dict.txt');
         }
-        if (!probe.ok) {
-          throw new Error('Cartella models/ (o Models/) non trovata su GitHub Pages');
-        }
-
-        const [detRes, recRes] = await Promise.all([
-          fetch(folder + '/det.onnx'),
-          fetch(folder + '/rec.onnx')
-        ]);
-        if (!detRes.ok || !recRes.ok) {
-          throw new Error('File det.onnx o rec.onnx mancante in ' + folder);
-        }
-
-        const detBuffer = await detRes.arrayBuffer();
-        const recBuffer = await recRes.arrayBuffer();
-        const dictText = await probe.text();
-        const dictLines = dictText.split(/\r?\n/);
 
         const service = new PaddleOcrService({
-          ort,
-          detection: { modelBuffer: detBuffer },
-          recognition: { modelBuffer: recBuffer, charactersDictionary: dictLines }
+          model: {
+            detection: folder + '/det.onnx',
+            recognition: folder + '/rec.onnx',
+            charactersDictionary: folder + '/dict.txt'
+          },
+          recognition: { minimumConfidence: 0.3 }
         });
         await service.initialize();
         window.__paddleService = service;
@@ -591,42 +573,15 @@
       .map(normalizeMrzLine)
       .filter(l => l.length >= 25 && (l.includes('<') || /[0-9OQDILZSB]{6}[0-9A-Z][MF<][0-9OQDILZSB]{6}/.test(l)));
   }
-  async function runPaddleText(canvas) {
-    if (typeof window.__initPaddleOcr !== 'function') {
-      throw new Error('Funzione __initPaddleOcr non caricata nel head');
-    }
+   async function runPaddleText(canvas) {
     const service = await window.__initPaddleOcr();
-    if (!service || typeof service.recognize !== 'function') {
-      throw new Error('Servizio PaddleOCR inizializzato senza metodo recognize');
-    }
     const out = await service.recognize(canvas);
-    const items = Array.isArray(out) ? out : (out && out.results ? out.results : []);
-    const normalized = items
-      .map(it => {
-        const text = (it.text || '').trim();
-        const b = it.box || {};
-        const y = typeof b.y === 'number' ? b.y : (Array.isArray(b) && b.at(0) ? b.at(0).at(1) : 0);
-        const x = typeof b.x === 'number' ? b.x : (Array.isArray(b) && b.at(0) ? b.at(0).at(0) : 0);
-        const h = typeof b.height === 'number' ? b.height : 20;
-        return { text, x, y, h };
-      })
-      .filter(it => it.text.length > 0);
-
-    normalized.sort((a, b) => a.y - b.y);
-    const rows = [];
-    for (const item of normalized) {
-      const lastRow = rows.at(rows.length - 1);
-      if (lastRow && Math.abs(item.y - lastRow.y) <= Math.max(12, item.h * 0.55)) {
-        lastRow.items.push(item);
-      } else {
-        rows.push({ y: item.y, items: Array.of(item) });
-      }
+    if (out && typeof out.text === 'string' && out.text.trim().length > 0) {
+      return out.text;
     }
-    return rows
-      .map(r => r.items.sort((a, b) => a.x - b.x).map(i => i.text).join(' '))
-      .join('\n');
+    const items = Array.isArray(out) ? out : (out && Array.isArray(out.lines) ? out.lines : []);
+    return items.map(it => (it && it.text ? it.text : '')).filter(Boolean).join('\n');
   }
-
   async function runMrzOCR() {
     const rawBack = buildRawRotatedCanvas('mrz');
     if (!rawBack || rawBack.width === 0) return;
