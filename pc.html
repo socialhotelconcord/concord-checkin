@@ -556,12 +556,9 @@
     setBanner('🧹 Foto Fronte/Retro e stringa MRZ cancellate definitivamente dalla memoria del PC.', '#e0f2fe', '#0284c7', '#0c4a6e');
   }
 
-  function normalizeMrzLine(raw) {
-    let s = raw.replace(/[^A-Z0-9<]/g, '').trim();
-    s = s.replace(/[CLEK1<]{4,}$/, (m) => '<'.repeat(m.length));
-    return s;
+    function normalizeMrzLine(raw) {
+    return raw.replace(/[^A-Z0-9<]/g, '').trim();
   }
-
   function extractMrzLinesFromText(rawText) {
     return rawText
       .split('\n')
@@ -703,34 +700,7 @@
     };
 
     // Riconoscimento specifico Patente di Guida UE / Italiana (se non c'è MRZ)
-    const isDrivingLicense = /(PATENTE\s+DI\s+GUIDA|DRIVING\s+LICENCE|PERMIS\s+DE\s+CONDUIRE|FUHRERSCHEIN|PERMISO\s+DE\s+CONDUCCION)/i.test(rawText);
-    if (isDrivingLicense) {
-      document.getElementById('fTipoDoc').value = 'PATEN';
-      for (const l of lines) {
-        const m1 = l.match(/^1[\.\:\s]+([A-Z\s\-']{2,})$/);
-        if (m1 && !document.getElementById('fCognome').value) fillField('fCognome', m1.at(1).trim(), true);
-        const m2 = l.match(/^2[\.\:\s]+([A-Z\s\-']{2,})$/);
-        if (m2 && !document.getElementById('fNome').value) fillField('fNome', m2.at(1).trim(), true);
-        const m3 = l.match(/^3[\.\:\s]+(\d{2}[\/\.\-]\d{2}[\/\.\-](?:19|20)\d{2})\s*(.*)$/);
-        if (m3) {
-          const bDate = m3.at(1).replace(/[\.\-]/g, '/');
-          if (!document.getElementById('fDataNascita').value) fillField('fDataNascita', bDate, true);
-          const bPlace = m3.at(2).replace(/[^A-Z\s\(\)\-']/g, '').trim();
-          if (bPlace.length >= 2 && !document.getElementById('fLuogoNascita').value) fillField('fLuogoNascita', bPlace, true);
-        }
-        const m4a = l.match(/^4A[\.\:\s]+(\d{2}[\/\.\-]\d{2}[\/\.\-](?:19|20)\d{2})/i);
-        if (m4a && !document.getElementById('fDataRilascioDoc').value) fillField('fDataRilascioDoc', m4a.at(1).replace(/[\.\-]/g, '/'), true);
-        const m4b = l.match(/^4B[\.\:\s]+(\d{2}[\/\.\-]\d{2}[\/\.\-](?:19|20)\d{2})/i);
-        if (m4b && !document.getElementById('fScadenzaDoc').value) fillField('fScadenzaDoc', m4b.at(1).replace(/[\.\-]/g, '/'), true);
-        const m4c = l.match(/^4C[\.\:\s]+([A-Z0-9\s\.\-']{3,})$/i);
-        if (m4c && !document.getElementById('fRilascioDoc').value) fillField('fRilascioDoc', m4c.at(1).trim(), true);
-        const m5 = l.match(/^5[\.\:\s]+([A-Z0-9]{7,12})\b/i);
-        if (m5 && !document.getElementById('fNumDoc').value) fillField('fNumDoc', m5.at(1).toUpperCase(), true);
-      }
-      if (!document.getElementById('fCittadinanza').value && /REPUBBLICA\s+ITALIANA/i.test(rawText)) {
-        fillField('fCittadinanza', 'ITA', true);
-      }
-    }
+    
       const allDates = [];
     for (const m of cleanOcrDateText.matchAll(numDateRegex)) {
       allDates.push(m.at(1) + '/' + m.at(2) + '/' + m.at(3));
@@ -807,28 +777,11 @@
         }
       }
     }
-    if (!document.getElementById('fRilascioDoc').value) {
-      const isItalianDoc = document.getElementById('fCittadinanza').value === 'ITA'
-        || /(REPUBBLICA\s+ITALIANA|MINISTERO\s+DELL.INTERNO|CARTA\s+D.IDENTIT)/i.test(rawText);
-
+       if (!document.getElementById('fRilascioDoc').value) {
       for (let i = 0; i < lines.length; i++) {
         const lineCurr = lines.at(i) || '';
-        // Caso specifico SOLO CIE Italiana Fronte: il Comune emettitore (es. TORINO) è subito dopo IDENTITY CARD
-        if (isItalianDoc && /(IDENTITY\s*CARD|CARTA\s*D.IDENTIT)/i.test(lineCurr)) {
-          for (let k = 1; k <= 2; k++) {
-            const nextCand = (lines.at(i + k) || '')
-              .replace(/\bCA\d{5}[A-Z]{2}\b/g, '')
-              .replace(/[^A-Z\s\-']/g, '')
-              .replace(/\s+/g, ' ')
-              .trim();
-            if (nextCand.length >= 3 && !/(COGNOME|SURNAME|NOME|NAME|NOM|PRENOM|REPUBBLICA|MINISTERO|NATIONAL)/i.test(nextCand)) {
-              fillField('fRilascioDoc', 'COMUNE DI ' + nextCand, true);
-              break;
-            }
-          }
-          if (document.getElementById('fRilascioDoc').value) break;
-        }
         if (/(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY|AUTHORITY|AUTORITA)/i.test(lineCurr)) {
+
           if (/MINISTERO\s+DELL.INTERNO/i.test(lineCurr)) continue;
           let ente = lineCurr;
           if (/^(AUTHORITY|AUTORITA|ENTE|ISSUING)/i.test(ente) && lines.at(i + 1)) {
@@ -1117,27 +1070,24 @@
       } else if (!/^[A-Z]{3}$/.test(nat) && /^[A-Z]{3}$/.test(docCountry)) {
         nat = docCountry;
       }
-          // Rimuove solo il riempimento finale a destra preservando il separatore << tra cognome e nome
-      const l3Clean = l3
-        .replace(/<+$/, '')
-        .replace(/<[CLKDES1<]{3,}$/, '')
-        .replace(/[CLKDES]{5,}$/, '');
-
+             // Parsing diretto pensato per PaddleOCR: separatore << tra cognome e nome, < tra i nomi
+      const l3Clean = l3.replace(/<+$/, '');
       const cleanTd1Token = (str) => fixLetters(str || '')
         .replace(/</g, ' ')
-        .replace(/\b[CLKDES]{3,}\b/g, '')
-        .replace(/\s+[CLKDE]$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
 
-      let nameParts = l3Clean.split(/(?:<<+|C<|<C|E<|<E|K<|<K|L<|<L|S<|<S|CC|CS|SC|CL|LC|SL|LS|KL|LK|<[CLK1ES]<)/);
-      if (nameParts.length < 2) {
-        nameParts = l3Clean.split('<').filter(Boolean);
+      const sepIdx = l3Clean.indexOf('<<');
+      let cognome = '';
+      let nome = '';
+      if (sepIdx !== -1) {
+        cognome = cleanTd1Token(l3Clean.slice(0, sepIdx));
+        nome = cleanTd1Token(l3Clean.slice(sepIdx + 2));
+      } else {
+        const tokens = l3Clean.split('<').map(cleanTd1Token).filter(Boolean);
+        cognome = tokens.at(0) || '';
+        nome = tokens.slice(1).join(' ');
       }
-      const cognome = cleanTd1Token(nameParts.at(0));
-      const givenRaw = nameParts.slice(1).join('<').replace(/^[<CLKES1]+/, '');
-      const nome = givenRaw.split(/[<]+/).map(cleanTd1Token).find((t) => t.length >= 2) || '';
-
       let finalDocNum = docCheck.value;
       let finalDocValid = docCheck.valid;
       // Nel DNI spagnolo (IDESP) il vero numero DNI (8 cifre + 1 lettera) è nella zona opzionale (pos. 16-24)
@@ -1186,24 +1136,23 @@
     const l1 = lines.at(lines.length - 2).padEnd(44, '<');
     const l2 = lines.at(lines.length - 1).padEnd(44, '<');
 
-    let nameZone = l1.slice(5, 44);
-    nameZone = nameZone.replace(/<[CLK1E]{3,}$/, '').replace(/<{2,}.*$/, (m) => m.includes('<<') ? m : '');
-    nameZone = nameZone.replace(/([A-Z]{2,})([CLK]{4,})$/, '$1');
-
-    let rawParts = nameZone.split('<<');
-    if (rawParts.length < 2) {
-      rawParts = nameZone.split(/<C|C<|CC/);
-    }
-
+       const nameZone = l1.slice(5, 44).replace(/<+$/, '');
     const cleanNamePart = (str) => fixLetters(str || '')
       .replace(/</g, ' ')
-      .replace(/\b[CLK]{3,}\b/g, '')
       .replace(/\s+/g, ' ')
       .trim();
 
-    const cognome = cleanNamePart(rawParts.at(0));
-    const nome = cleanNamePart(rawParts.slice(1).join(' '));
-
+    const sepIdxTd3 = nameZone.indexOf('<<');
+    let cognome = '';
+    let nome = '';
+    if (sepIdxTd3 !== -1) {
+      cognome = cleanNamePart(nameZone.slice(0, sepIdxTd3));
+      nome = cleanNamePart(nameZone.slice(sepIdxTd3 + 2));
+    } else {
+      const tokensTd3 = nameZone.split('<').map(cleanNamePart).filter(Boolean);
+      cognome = tokensTd3.at(0) || '';
+      nome = tokensTd3.slice(1).join(' ');
+    }
     let docRaw = l2.slice(0, 9), docCheckChar = l2.slice(9, 10);
     let nat = fixLetters(l2.slice(10, 13)).replace(/</g, '');
     let birthRaw = l2.slice(13, 19), birthCheckChar = l2.slice(19, 20);
