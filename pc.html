@@ -743,11 +743,11 @@
       const y = parseInt(d.slice(6), 10);
       return d !== birthKnown && d !== expKnown && y >= 2010 && y <= currYear;
     });
-
     let releaseDate = '';
     for (let i = 0; i < lines.length; i++) {
-      if (/(EMISSIONE|RILASCIO|ISSUING|DELIVRANCE|AUSSTELLUNG|EXPEDICION|DATA\s+DI)/i.test(lines[i])) {
-        const block = lines.slice(i, i + 3).join(' ');
+      if (/(EMISSIONE|RILASCIO|ISSUING|ISSUE|DELIVRANCE|DELIVR|AUSSTELLUNG|EXPEDICION|DATA\s+DI)/i.test(lines.at(i))) {
+        const block = cleanOcrDateText.split('\n').slice(i, i + 4).join(' ');
+ 
         const localDates = [];
         for (const m of block.matchAll(numDateRegex)) {
           localDates.push(m.at(1) + '/' + m.at(2) + '/' + m.at(3));
@@ -782,26 +782,23 @@
         }
       }
     }
-      if (!document.getElementById('fLuogoNascita').value) {
-      const birthLabelRx = /(LUOGO.*NASCITA|PLACE\s*OF\s*BIR[TD]H|PLACE.*BIR[TD]H|LIEU.*NAISSANCE|GEBURTSORT|LUGAR.*NACIMIENTO|NASCITA)/i;
-      const noiseLabelRx = /\b(SESSO|SEX|SEXE|STATURA|HEIGHT|TAILLE|CITTADINANZA|NATIONALITY|NATIONALITE|DATE|DATA|BIRTH|BIRDH|NAISSANCE|NASCITA|PLACE|LIEU|LUOGO|NOM|SURNAME|PRENOM|GIVEN)\b/i;
+         if (!document.getElementById('fLuogoNascita').value) {
+      const birthLabelRx = /(LUOGO.*NASCITA|PLACE.*BIR|PIICE.*DRT|LIEU.*NAISS|GEBURTSORT|LUGAR.*NACIM|NASCITA|NAISSANCE)/i;
+      const noiseLabelRx = /\b(SESSO|SEX|SEXE|STATURA|HEIGHT|TAILLE|CITTADINANZA|NATIONALITY|NATIONALITE|DATE|DATA|BIRTH|BIRDH|NAISSANCE|NASCITA|PLACE|PIICE|LIEU|LUOGO|NOM|SURNAME|PRENOM|GIVEN|OF|DE|DI|DEL|THE|FRA|ITA|ESP|DEU|GBR|USA|CM)\b/i;
 
       for (let i = 0; i < lines.length; i++) {
         if (birthLabelRx.test(lines.at(i))) {
-          for (let step = 0; step <= 3; step++) {
+          for (let step = 1; step <= 3; step++) {
             let candidate = (lines.at(i + step) || '');
-            if (step === 0) {
-              const inlineMatch = candidate.match(/(?:BIR[TD]H|NASCITA|NAISSANCE|GEBURTSORT|NACIMIENTO)[\s:\/\-\.]*([A-Z\s\(\)\-']{2,})$/i);
-              if (!inlineMatch) continue;
-              candidate = inlineMatch.at(1);
-            }
+            if (birthLabelRx.test(candidate)) continue;
             candidate = candidate
               .replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](19|20)\d{2}\b.*/, '')
               .replace(/\b(SESSO|SEX|SEXE|STATURA|HEIGHT|TAILLE|CITTADINANZA|NATIONALITY|NATIONALITE|DATA|DATE)\b.*/i, '')
+              .replace(/\b\d+[,\.]?\d*\s*M\b/gi, '')
               .replace(/[^A-Z\s\(\)\-']/g, '')
               .replace(/\s+/g, ' ')
               .trim();
-            if (candidate.length >= 2 && !noiseLabelRx.test(candidate)) {
+            if (candidate.length >= 3 && !noiseLabelRx.test(candidate) && !/^(PIICE|OFDRTI|PLAC|BIRT)/i.test(candidate)) {
               fillField('fLuogoNascita', candidate, true);
               break;
             }
@@ -810,19 +807,21 @@
         }
       }
     }
+    if (!document.getElementById('fRilascioDoc').value) {
+      const isItalianDoc = document.getElementById('fCittadinanza').value === 'ITA'
+        || /(REPUBBLICA\s+ITALIANA|MINISTERO\s+DELL.INTERNO|CARTA\s+D.IDENTIT)/i.test(rawText);
 
-        if (!document.getElementById('fRilascioDoc').value) {
       for (let i = 0; i < lines.length; i++) {
         const lineCurr = lines.at(i) || '';
-        // Caso specifico CIE Italiana Fronte: il Comune emettitore (es. TORINO) è sulla riga subito dopo IDENTITY CARD
-        if (/(IDENTITY\s*CARD|CARTA\s*D.IDENTIT)/i.test(lineCurr)) {
+        // Caso specifico SOLO CIE Italiana Fronte: il Comune emettitore (es. TORINO) è subito dopo IDENTITY CARD
+        if (isItalianDoc && /(IDENTITY\s*CARD|CARTA\s*D.IDENTIT)/i.test(lineCurr)) {
           for (let k = 1; k <= 2; k++) {
             const nextCand = (lines.at(i + k) || '')
               .replace(/\bCA\d{5}[A-Z]{2}\b/g, '')
               .replace(/[^A-Z\s\-']/g, '')
               .replace(/\s+/g, ' ')
               .trim();
-            if (nextCand.length >= 3 && !/(COGNOME|SURNAME|NOME|NAME|REPUBBLICA|MINISTERO)/i.test(nextCand)) {
+            if (nextCand.length >= 3 && !/(COGNOME|SURNAME|NOME|NAME|NOM|PRENOM|REPUBBLICA|MINISTERO|NATIONAL)/i.test(nextCand)) {
               fillField('fRilascioDoc', 'COMUNE DI ' + nextCand, true);
               break;
             }
@@ -1118,27 +1117,27 @@
       } else if (!/^[A-Z]{3}$/.test(nat) && /^[A-Z]{3}$/.test(docCountry)) {
         nat = docCountry;
       }
-      // Tronca subito i caratteri di riempimento finali (es. <<<SLCLLLLLLS o <<<CCCCCC)
-      const l3Trimmed = l3
-        .replace(/<{2,}[A-Z0-9<]*$/, '')
+          // Rimuove solo il riempimento finale a destra preservando il separatore << tra cognome e nome
+      const l3Clean = l3
+        .replace(/<+$/, '')
         .replace(/<[CLKDES1<]{3,}$/, '')
         .replace(/[CLKDES]{5,}$/, '');
 
-      const cleanTd1Name = (str) => fixLetters(str || '')
-        .replace(/<[CLKDES1<]{2,}$/g, '')
+      const cleanTd1Token = (str) => fixLetters(str || '')
         .replace(/</g, ' ')
-        .replace(/\b[CLKDES]{2,}\b/g, '')
+        .replace(/\b[CLKDES]{3,}\b/g, '')
         .replace(/\s+[CLKDE]$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
 
-           let nameParts = l3Trimmed.split(/(?:<<|C<|<C|CC|CS|SC|CL|LC|SL|LS|KL|LK|<[CLK1ES]<)/);
+      let nameParts = l3Clean.split(/(?:<<+|C<|<C|E<|<E|K<|<K|L<|<L|S<|<S|CC|CS|SC|CL|LC|SL|LS|KL|LK|<[CLK1ES]<)/);
       if (nameParts.length < 2) {
-        nameParts = l3Trimmed.replace(/<+$/, '').split('<');
+        nameParts = l3Clean.split('<').filter(Boolean);
       }
-      const cognome = cleanTd1Name(nameParts.at(0));
-      const nome = cleanTd1Name(nameParts.slice(1).join(' ').replace(/([A-Z]{3,})C([A-Z]{3,})/g, '$1 $2'));
-        
+      const cognome = cleanTd1Token(nameParts.at(0));
+      const givenRaw = nameParts.slice(1).join('<').replace(/^[<CLKES1]+/, '');
+      const nome = givenRaw.split(/[<]+/).map(cleanTd1Token).find((t) => t.length >= 2) || '';
+
       let finalDocNum = docCheck.value;
       let finalDocValid = docCheck.valid;
       // Nel DNI spagnolo (IDESP) il vero numero DNI (8 cifre + 1 lettera) è nella zona opzionale (pos. 16-24)
