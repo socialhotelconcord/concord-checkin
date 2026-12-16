@@ -279,7 +279,7 @@
   let imagesBySide = { mrz: null, front: null };
   let rotationsBySide = { mrz: 0, front: 0 };
   let activeSide = 'mrz';
-  let highContrast = true;
+  let highContrast = false;
   let guests = JSON.parse(localStorage.getItem('concord_guests_v1') || '[]');
   let eventSource = null;
   let lastMsgId = null;
@@ -596,23 +596,7 @@
       const fullBackText = (await runPaddleText(workCanvas)).toUpperCase();
       console.log('PADDLE FULL BACK OCR:\n' + fullBackText);
 
-      let lines = extractMrzLinesFromText(fullBackText);
-
-      // Fallback mirato solo sulla fascia bassa MRZ se serve
-      if (lines.length < 3 && !(lines.length === 2 && lines.at(0).length >= 38)) {
-        const stripCanvas = document.createElement('canvas');
-        const cropY = Math.round(rawBack.height * 0.48);
-        const srcH = rawBack.height - cropY;
-        stripCanvas.width = Math.round(rawBack.width * 2);
-        stripCanvas.height = Math.round(srcH * 2);
-        const sCtx = stripCanvas.getContext('2d');
-        sCtx.imageSmoothingEnabled = true;
-        sCtx.drawImage(rawBack, 0, cropY, rawBack.width, srcH, 0, 0, stripCanvas.width, stripCanvas.height);
-        const stripText = (await runPaddleText(stripCanvas)).toUpperCase();
-        const stripLines = extractMrzLinesFromText(stripText);
-        if (stripLines.length > lines.length) lines = stripLines;
-      }
-
+      const lines = extractMrzLinesFromText(fullBackText);
       document.getElementById('mrzBox').value = lines.join('\n');
 
       if (lines.length >= 2) {
