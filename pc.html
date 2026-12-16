@@ -782,25 +782,26 @@
         }
       }
     }
-    if (!document.getElementById('fLuogoNascita').value) {
+      if (!document.getElementById('fLuogoNascita').value) {
+      const birthLabelRx = /(LUOGO.*NASCITA|PLACE\s*OF\s*BIR[TD]H|PLACE.*BIR[TD]H|LIEU.*NAISSANCE|GEBURTSORT|LUGAR.*NACIMIENTO|NASCITA)/i;
+      const noiseLabelRx = /\b(SESSO|SEX|SEXE|STATURA|HEIGHT|TAILLE|CITTADINANZA|NATIONALITY|NATIONALITE|DATE|DATA|BIRTH|BIRDH|NAISSANCE|NASCITA|PLACE|LIEU|LUOGO|NOM|SURNAME|PRENOM|GIVEN)\b/i;
+
       for (let i = 0; i < lines.length; i++) {
-        if (/(LUOGO.*NASCITA|PLACE.*BIRTH|LIEU.*NAISSANCE|GEBURTSORT|NASCITA)/i.test(lines[i])) {
-          for (let step = 1; step <= 3; step++) {
-            let candidate = (lines[i + step] || '');
-            if (step === 1) {
-              const inlineMatch = lines[i].match(/(?:BIRTH|NASCITA|NAISSANCE|GEBURTSORT)[\s:\/\-]+([A-Z\s\(\)\-']{3,})$/i);
-              if (inlineMatch && inlineMatch.at(1).trim().length >= 3) {
-                candidate = inlineMatch.at(1);
-              }
+        if (birthLabelRx.test(lines.at(i))) {
+          for (let step = 0; step <= 3; step++) {
+            let candidate = (lines.at(i + step) || '');
+            if (step === 0) {
+              const inlineMatch = candidate.match(/(?:BIR[TD]H|NASCITA|NAISSANCE|GEBURTSORT|NACIMIENTO)[\s:\/\-\.]*([A-Z\s\(\)\-']{2,})$/i);
+              if (!inlineMatch) continue;
+              candidate = inlineMatch.at(1);
             }
-            if (/(PLACE|BIRTH|LUOGO|NASCITA|NAISSANCE|GEBURTSORT)/i.test(candidate)) continue;
             candidate = candidate
               .replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](19|20)\d{2}\b.*/, '')
-              .replace(/\b(SESSO|SEX|STATURA|HEIGHT|CITTADINANZA|NATIONALITY)\b.*/i, '')
+              .replace(/\b(SESSO|SEX|SEXE|STATURA|HEIGHT|TAILLE|CITTADINANZA|NATIONALITY|NATIONALITE|DATA|DATE)\b.*/i, '')
               .replace(/[^A-Z\s\(\)\-']/g, '')
               .replace(/\s+/g, ' ')
               .trim();
-            if (candidate.length >= 2) {
+            if (candidate.length >= 2 && !noiseLabelRx.test(candidate)) {
               fillField('fLuogoNascita', candidate, true);
               break;
             }
@@ -808,7 +809,8 @@
           if (document.getElementById('fLuogoNascita').value) break;
         }
       }
-    }   
+    }
+
         if (!document.getElementById('fRilascioDoc').value) {
       for (let i = 0; i < lines.length; i++) {
         const lineCurr = lines.at(i) || '';
