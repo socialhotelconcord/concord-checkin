@@ -5,6 +5,15 @@
    <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
   <script src="xlsx.full.min.js"></script>
   <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = Array.of('https:', '', 'unpkg.com', 'peerjs@1.5.4', 'dist', 'peerjs.min.js').join('/');
+      s.async = false;
+      document.head.appendChild(s);
+    })();
+  </script>
+
+  <script>
     window.__initPaddleOcr = async function () {
       if (window.__paddleService) return window.__paddleService;
       if (window.__paddleInitInFlight) return window.__paddleInitInFlight;
@@ -301,98 +310,70 @@
     startListening();
     setBanner(`📡 Ascolto attivo su ${currentTerm.toUpperCase()} (hotel-concord-torino-mrz-${currentTerm}).`, '#e0f2fe', '#0284c7', '#0369a1');
   }
-   function handleNtfyEvent(data) {
-    if (!data || !data.id || data.id === lastMsgId) return;
+  let pcPeer = null;
 
-    if (data.message && data.message.startsWith('{')) {
-      try {
-        const payload = JSON.parse(data.message);
-        if (payload.img) {
-          lastMsgId = data.id;
-          const side = payload.side === 'front' ? 'front' : 'mrz';
-          setBanner(
-            side === 'front'
-              ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
-              : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
-            '#fef3c7', '#d97706', '#92400e'
-          );
-          loadIncomingImage(payload.img, side);
-          return;
-        }
-      } catch (e) {}
-    }
-
-    if (data.attachment && data.attachment.url) {
-      lastMsgId = data.id;
-      const attUrl = data.attachment.url.replace(/^http:/i, 'https:');
-      const fname = (data.attachment.name || '').toLowerCase();
-      if (fname.endsWith('.json')) {
-        setBanner('⏳ Scaricamento immagine in corso...', '#fef3c7', '#d97706', '#92400e');
-        fetch(attUrl)
-          .then(r => r.json())
-          .then(payload => {
-            if (payload && payload.img) {
-              const side = payload.side === 'front' ? 'front' : 'mrz';
-              setBanner(
-                side === 'front'
-                  ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi...'
-                  : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
-                '#fef3c7', '#d97706', '#92400e'
-              );
-              loadIncomingImage(payload.img, side);
-            }
-          })
-          .catch(() => {
-            setBanner('❌ Errore download allegato JSON da ntfy.', '#fee2e2', '#dc2626', '#991b1b');
-          });
-        return;
-      }
-      const side = fname.includes('fronte') ? 'front' : 'mrz';
-      setBanner(
-        side === 'front'
-          ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
-          : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
-        '#fef3c7', '#d97706', '#92400e'
-      );
-         loadIncomingImage(attUrl, side);
-    }
-  }
   function startListening() {
-    if (eventSource) eventSource.close();
-    const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-    const baseHost = 'ntfy.sh';
-    const urlSse = ['https:', '', baseHost, topic, 'sse'].join('/');
-    eventSource = new EventSource(urlSse);
-    eventSource.onopen = () => {
-      document.getElementById('connStatus').textContent = 'Connesso (' + currentTerm.toUpperCase() + ')';
-    };
-    eventSource.onerror = () => {
-      document.getElementById('connStatus').textContent = 'Polling Attivo (' + currentTerm.toUpperCase() + ')';
-    };
-    eventSource.onmessage = (e) => {
-      try { handleNtfyEvent(JSON.parse(e.data)); } catch (err) {}
-    };
-  }
-  setInterval(async () => {
-    if (eventSource && eventSource.readyState === EventSource.OPEN) return;
-    try {
-      const topic = 'hotel-concord-torino-mrz-' + currentTerm;
-      const baseHost = 'ntfy.sh';
-      const urlPoll = ['https:', '', baseHost, topic, 'json?poll=1&since=30s'].join('/');
-      const res = await fetch(urlPoll);
-      if (res.ok) {
-        const statusEl = document.getElementById('connStatus');
-        if (statusEl && statusEl.textContent.indexOf('Connessione') !== -1) {
-          statusEl.textContent = 'Polling Attivo (' + currentTerm.toUpperCase() + ')';
-        }
-        const text = await res.text();
-        text.trim().split('\n').forEach(line => {
-          if (line) handleNtfyEvent(JSON.parse(line));
-        });
-      }
-    } catch (err) {}
-  }, 5000);
+    if (pcPeer) {
+      try { pcPeer.destroy(); } catch (e) {}
+      pcPeer = null;
+    }
 
+    const peerId = 'hotel-concord-torino-' + currentTerm.toLowerCase();
+    const statusEl = document.getElementById('connStatus');
+    if (statusEl) statusEl.textContent = 'Avvio WebRTC (' + currentTerm.toUpperCase() + ')...';
+
+       pcPeer = new Peer(peerId, {
+      debug: 0,
+      config: {
+        iceServers: Array.of(
+          { urls: 'stun:' + Array.of('stun', 'l', 'google', 'com:19302').join('.') },
+          { urls: 'stun:' + Array.of('stun1', 'l', 'google', 'com:19302').join('.') }
+        )
+      }
+    });
+
+    pcPeer.on('open', () => {
+      const el = document.getElementById('connStatus');
+      if (el) el.textContent = 'Pronto P2P (' + currentTerm.toUpperCase() + ')';
+    });
+
+    pcPeer.on('connection', (conn) => {
+      const el = document.getElementById('connStatus');
+      if (el) el.textContent = 'Telefono Collegato (' + currentTerm.toUpperCase() + ')';
+
+      conn.on('data', (payload) => {
+        if (!payload || !payload.img) return;
+        if (payload.id && payload.id === lastMsgId) return;
+        lastMsgId = payload.id || String(Date.now());
+
+        const side = payload.side === 'front' ? 'front' : 'mrz';
+        setBanner(
+          side === 'front'
+            ? '🪪 FRONTE ricevuto! Estrazione dati aggiuntivi (rilascio, residenza, luogo nascita)...'
+            : '📩 RETRO (MRZ) ricevuto! Lettura righe MRZ in corso...',
+          '#fef3c7', '#d97706', '#92400e'
+        );
+        loadIncomingImage(payload.img, side);
+      });
+
+      conn.on('close', () => {
+        const elClose = document.getElementById('connStatus');
+        if (elClose) elClose.textContent = 'Pronto P2P (' + currentTerm.toUpperCase() + ')';
+      });
+    });
+
+    pcPeer.on('disconnected', () => {
+      try { pcPeer.reconnect(); } catch (e) {}
+    });
+
+    pcPeer.on('error', (err) => {
+      const el = document.getElementById('connStatus');
+      if (el) el.textContent = 'Riconnessione P2P (' + err.type + ')...';
+      if (err.type === 'unavailable-id') {
+        setTimeout(() => startListening(), 3000);
+      }
+    });
+  }
   function loadIncomingImage(url, side = 'mrz', attempt = 1) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -1226,11 +1207,13 @@
       DataArrivo: document.getElementById('fArrivo').value,
       Notti: document.getElementById('fNotti').value
     };
-
     guests.push(guest);
     localStorage.setItem('concord_guests_v1', JSON.stringify(guests));
-       // Se l'operatore modifica a mano un campo, lo fissa subito in VERDE (auto-filled).
-  // Doppio click su un campo verde lo sblocca (torna giallo) se serve rileggerlo.
+    renderGuestTable();
+    resetForm();
+    clearDocumentImage();
+    setBanner('✅ Ospite confermato in lista e foto distrutta dalla memoria! Pronto per il prossimo ospite.', '#e0f2fe', '#0284c7', '#0c4a6e');
+  }
   document.querySelectorAll('input, select').forEach(el => {
     if (!el.id || !el.id.startsWith('f')) return;
     el.addEventListener('input', () => {
@@ -1247,11 +1230,7 @@
     });
   });
 
-  renderGuestTable();
-  startListening();
-    clearDocumentImage();
-    setBanner('✅ Ospite confermato in lista e foto distrutta dalla memoria! Pronto per il prossimo ospite.', '#e0f2fe', '#0284c7', '#0c4a6e');
-  }
+   
 
   function resetForm() {
     [
