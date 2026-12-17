@@ -320,16 +320,23 @@
     setMsg('⏳ Invio ' + (side === 'front' ? 'FRONTE' : 'RETRO (MRZ)') + ' a ' + targetTerm + (attempt > 1 ? ' (tentativo ' + attempt + ')' : '') + '...', '#fde047');
 
     try {
-      const payloadStr = JSON.stringify({ side: side, img: dataUrl, ts: Date.now() });
-      const payloadBlob = new Blob(Array.of(payloadStr), { type: 'application/octet-stream' });
-
-      const response = await fetch(url, {
+          const pingResp = await fetch(url, {
         method: 'POST',
+        body: 'PING_' + side
+      });
+      if (!pingResp.ok) {
+        setMsg('❌ Ping testo fallito: HTTP ' + pingResp.status, '#f87171');
+        return;
+      }
+      const payloadStr = JSON.stringify({ side: side, img: dataUrl, ts: Date.now() });
+      const response = await fetch(url, {
+        method: 'PUT',
         headers: {
           'X-Filename': 'scan_payload.json'
         },
-        body: payloadBlob
+        body: payloadStr
       });
+
       if (response.ok) {
         if (scanMode === 'two' && side === 'mrz') {
           advanceToFrontStep();
