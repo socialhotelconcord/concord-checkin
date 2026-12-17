@@ -3,16 +3,8 @@
 <head>
   <meta charset="UTF-8">
    <title>Reception PC — Hotel Concord Torino (protel PMS)</title>
-  <script src="xlsx.full.min.js"></script>
-  <script>
-    (function() {
-      var s = document.createElement('script');
-      s.src = Array.of('https:', '', 'unpkg.com', 'peerjs@1.5.4', 'dist', 'peerjs.min.js').join('/');
-      s.async = false;
-      document.head.appendChild(s);
-    })();
-  </script>
-
+   <script src="xlsx.full.min.js"></script>
+  <script src="https://jsdelivr.net"></script>
   <script>
     window.__initPaddleOcr = async function () {
       if (window.__paddleService) return window.__paddleService;
@@ -317,13 +309,16 @@
       try { pcPeer.destroy(); } catch (e) {}
       pcPeer = null;
     }
-
     const peerId = 'hotel-concord-torino-' + currentTerm.toLowerCase();
     const statusEl = document.getElementById('connStatus');
+    if (typeof Peer === 'undefined') {
+      if (statusEl) statusEl.textContent = 'Errore: libreria PeerJS non caricata';
+      return;
+    }
     if (statusEl) statusEl.textContent = 'Avvio WebRTC (' + currentTerm.toUpperCase() + ')...';
 
-       pcPeer = new Peer(peerId, {
-      debug: 0,
+    pcPeer = new Peer(peerId, {
+      debug: 2,
       config: {
         iceServers: Array.of(
           { urls: 'stun:' + Array.of('stun', 'l', 'google', 'com:19302').join('.') },
@@ -331,6 +326,15 @@
         )
       }
     });
+
+    setTimeout(() => {
+      if (pcPeer && !pcPeer.open) {
+        const el = document.getElementById('connStatus');
+        if (el && el.textContent.indexOf('Avvio WebRTC') !== -1) {
+          el.textContent = 'Timeout server PeerJS (peerjs.com bloccato?)';
+        }
+      }
+    }, 8000);
 
     pcPeer.on('open', () => {
       const el = document.getElementById('connStatus');
