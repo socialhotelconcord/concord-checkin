@@ -159,6 +159,15 @@
   </div>
 
 <script>
+  (function() {
+    var s = document.createElement('script');
+    s.src = Array.of('https:', '', 'unpkg.com', 'peerjs@1.5.4', 'dist', 'peerjs.min.js').join('/');
+    s.async = false;
+    document.head.appendChild(s);
+  })();
+</script>
+<script>
+
   const termSelect = document.getElementById('termSelect');
   termSelect.value = localStorage.getItem('concord_mobile_term') || 'T1';
   const video = document.getElementById('videoFeed');
@@ -311,50 +320,124 @@
     const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
     sendImageToPC(dataUrl, sideToSend);
   }
-  async function sendImageToPC(dataUrl, side, attempt = 1) {
-    const targetTerm = termSelect.value;
-    const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
-    const baseHost = 'ntfy.sh';
-    const url = Array.of('https:', '', baseHost, topic).join('/');
+  let mobPeer = null;
+  let activeConn = null;
+  let connectedTargetId = '';
 
-    setMsg('⏳ Invio ' + (side === 'front' ? 'FRONTE' : 'RETRO (MRZ)') + ' a ' + targetTerm + (attempt > 1 ? ' (tentativo ' + attempt + ')' : '') + '...', '#fde047');
-
-    try {
-          const pingResp = await fetch(url, {
-        method: 'POST',
-        body: 'PING_' + side
-      });
-      if (!pingResp.ok) {
-        setMsg('❌ Ping testo fallito: HTTP ' + pingResp.status, '#f87171');
-        return;
+  function getMobPeer() {
+    if (mobPeer && !mobPeer.destroyed) return mobPeer;
+    mobPeer = new Peer({
+      debug: 0,
+      config: {
+        iceServers: Array.of(
+          { urls: 'stun:' + Array.of('stun', 'l', 'google', 'com:19302').join('.') },
+          { urls: 'stun:' + Array.of('stun1', 'l', 'google', 'com:19302').join('.') }
+        )
       }
-      const payloadStr = JSON.stringify({ side: side, img: dataUrl, ts: Date.now() });
-      const response = await fetch(url, {
-        method: 'PUT',
-        headers: {
-          'X-Filename': 'scan_payload.json'
-        },
-        body: payloadStr
-      });
+    });
+    mobPeer.on('disconnected', () => {
+      try { mobPeer.reconnect(); } catch (e) {}
+    });
+    return mobPeer;
+  }
 
-      if (response.ok) {
+  function sendImageToPC(dataUrl, side) {
+    if (typeof Peer === 'undefined') {
+      setMsg('⏳ Caricamento modulo P2P in corso, riprova tra 2 secondi...', '#fde047');
+      return;
+    }
+
+    const targetTerm = termSelect.value;
+    const targetPeerId = 'hotel-concord-torino-' + targetTerm.toLowerCase();
+    const peer = getMobPeer();
+
+    setMsg('⏳ Invio diretto P2P ' + (side === 'front' ? 'FRONTE' : 'RETRO (MRZ)') + ' a ' + targetTerm + '...', '#fde047');
+
+    const payload = {
+      id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      side: side,
+      img: dataUrl,
+      ts: Date.now()
+    };
+
+    const transmitOnConn = (conn) => {
+      try {
+        conn.send(payload);
         if (scanMode === 'two' && side === 'mrz') {
           advanceToFrontStep();
-          setMsg('✅ Retro inviato! Ora gira il documento e scatta il FRONTE (oppure premi Salta).', '#38bdf8');
+          setMsg('✅ Retro inviato via P2P! Ora scatta il FRONTE (oppure premi Salta).', '#38bdf8');
         } else {
           resetToMrzStep();
-          setMsg('✅ Acquisizione completata e inviata a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
+          setMsg('✅ Acquisizione inviata via P2P a ' + targetTerm + '! Pronto per il prossimo ospite.', '#4ade80');
         }
-        return;
-      } else {
-        setMsg(`❌ Errore server ntfy: HTTP ${response.status}`, '#f87171');
+      } catch (err) {
+        activeConn = null;
+        setMsg('❌ Errore invio P2P: ' + err.message, '#f87171');
+      }
+    };
+
+    const connectAndSend = () => {
+      if (activeConn && activeConn.open && connectedTargetId === targetPeerId) {
+        transmitOnConn(activeConn);
         return;
       }
-    } catch (err) {
-      setMsg(`❌ Errore rete (${err.message}). Controlla connessione.`, '#f87171');
+
+      if (activeConn) {
+        try { activeConn.close(); } catch (e) {}
+        activeConn = null;
+      }
+
+      const conn = peer.connect(targetPeerId, { reliable: true });
+      let done = false;
+
+      const timeout = setTimeout(() => {
+        if (!done) {
+          done = true;
+          setMsg('❌ PC ' + targetTerm + ' non raggiungibile. Verifica che pc.html sia aperto su ' + targetTerm + '.', '#f87171');
+        }
+      }, 8000);
+
+      conn.on('open', () => {
+        if (!done) {
+          done = true;
+          clearTimeout(timeout);
+          activeConn = conn;
+          connectedTargetId = targetPeerId;
+          transmitOnConn(conn);
+        }
+      });
+
+      conn.on('error', (err) => {
+        if (!done) {
+          done = true;
+          clearTimeout(timeout);
+          setMsg('❌ Errore connessione P2P: ' + err.type, '#f87171');
+        }
+      });
+    };
+
+    if (peer.open) {
+      connectAndSend();
+    } else {
+      let opened = false;
+      const openTimer = setTimeout(() => {
+        if (!opened) {
+          opened = true;
+          setMsg('❌ Rete P2P non pronta. Riprova lo scatto.', '#f87171');
+        }
+      }, 7000);
+
+      peer.once('open', () => {
+        if (!opened) {
+          opened = true;
+          clearTimeout(openTimer);
+          connectAndSend();
+        }
+      });
     }
   }
 
 </script>
+
 </body>
 </html>
