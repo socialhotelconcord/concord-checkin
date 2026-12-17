@@ -311,24 +311,25 @@
     const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
     sendImageToPC(dataUrl, sideToSend);
   }
-
   async function sendImageToPC(dataUrl, side, attempt = 1) {
     const targetTerm = termSelect.value;
     const topic = 'hotel-concord-torino-mrz-' + targetTerm.toLowerCase();
     const baseHost = 'ntfy.sh';
-    const url = ['https:', '', baseHost, topic].join('/');
+    const url = Array.of('https:', '', baseHost, topic).join('/');
 
-    setMsg(`⏳ Invio ${side === 'front' ? 'FRONTE' : 'RETRO (MRZ)'} a ${targetTerm}${attempt > 1 ? ' (tentativo ' + attempt + ')' : ''}...`, '#fde047');
+    setMsg('⏳ Invio ' + (side === 'front' ? 'FRONTE' : 'RETRO (MRZ)') + ' a ' + targetTerm + (attempt > 1 ? ' (tentativo ' + attempt + ')' : '') + '...', '#fde047');
 
     try {
-      const response = await fetch(url, {
-        method: 'PUT',
-        headers: {
-          'Filename': 'scan_payload.json'
-        },
-        body: JSON.stringify({ side: side, img: dataUrl, ts: Date.now() })
-      });
+      const payloadStr = JSON.stringify({ side: side, img: dataUrl, ts: Date.now() });
+      const payloadBlob = new Blob(Array.of(payloadStr), { type: 'application/octet-stream' });
 
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'X-Filename': 'scan_payload.json'
+        },
+        body: payloadBlob
+      });
       if (response.ok) {
         if (scanMode === 'two' && side === 'mrz') {
           advanceToFrontStep();
