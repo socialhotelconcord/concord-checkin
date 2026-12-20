@@ -834,7 +834,40 @@
       const fullBackText = (await runPaddleText(workCanvas)).toUpperCase();
       console.log('PADDLE FULL BACK OCR:\n' + fullBackText);
 
-      const lines = extractMrzLinesFromText(fullBackText);
+            const rawLines = extractMrzLinesFromText(fullBackText);
+      const lines = (function (arr) {
+        if (!Array.isArray(arr) || arr.length !== 2) return arr;
+        const weights = Array.of(7, 3, 1);
+        const charVal = ch => {
+          const code = ch.charCodeAt(0);
+          if (code >= 48 && code <= 57) return code - 48;
+          if (code >= 65 && code <= 90) return code - 55;
+          return 0;
+        };
+        const checkDigit = str => {
+          let sum = 0;
+          for (let i = 0; i < str.length; i++) {
+            sum += charVal(str.charAt(i)) * weights.at(i % 3);
+          }
+          return String(sum % 10);
+        };
+        let l1 = arr.at(0);
+        let l2 = arr.at(1);
+        if (l1.length === 43 && l1.startsWith('<')) {
+          l1 = 'P' + l1;
+        }
+        if (l2.length === 43) {
+          const alphaNum = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+          for (let i = 0; i < alphaNum.length; i++) {
+            const cand = alphaNum.charAt(i) + l2;
+            if (checkDigit(cand.slice(0, 9)) === cand.charAt(9)) {
+              l2 = cand;
+              break;
+            }
+          }
+        }
+        return Array.of(l1, l2);
+      })(rawLines);
       document.getElementById('mrzBox').value = lines.join('\n');
        if (lines.length >= 2) {
         parseMRZLines(lines);
