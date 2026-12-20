@@ -710,14 +710,30 @@
         }
       }
     }
+    const issueDateEl = __findFieldByLabelText('DATA RILASCIO');
+    if (issueDateEl && (issueDateEl.value || '').trim().length === 0 && frontText) {
+      const mSpaced = frontText.match(/\b(0\d|1\d|2\d|30|31)\s+(0\d|10|11|12)\s+(\d{2})\b/);
+      if (mSpaced) {
+        const yy = Number(mSpaced.at(3));
+        const yyyy = yy <= 50 ? (2000 + yy) : (1900 + yy);
+        issueDateEl.value = mSpaced.at(1) + '/' + mSpaced.at(2) + '/' + yyyy;
+      }
+    }
 
     const issuerEl = __findFieldByLabelText('ENTE RILASCIO');
     const resStateEl = __findFieldByLabelText('STATO RESIDENZA');
-    if (issuerEl && (issuerEl.value || '').trim().length === 0 && resStateEl && (resStateEl.value || '').trim().length > 0) {
-      issuerEl.value = resStateEl.value.trim();
+    if (issuerEl && (issuerEl.value || '').trim().length === 0) {
+      const cantonLines = (frontText || '')
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(s => /^[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-Þ\s'-]{2,}\s+(AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|VS|ZG|ZH)$/.test(s));
+      if (cantonLines.length > 0) {
+        issuerEl.value = cantonLines.at(cantonLines.length - 1);
+      } else if (resStateEl && (resStateEl.value || '').trim().length > 0) {
+        issuerEl.value = resStateEl.value.trim();
+      }
     }
-  }
-    
+  }    
   async function runMrzOCR() {
     const rawBack = buildRawRotatedCanvas('mrz');
     if (!rawBack || rawBack.width === 0) return;
@@ -742,12 +758,14 @@
 
       const lines = extractMrzLinesFromText(fullBackText);
       document.getElementById('mrzBox').value = lines.join('\n');
-      
-        if (lines.length >= 2) {
+       if (lines.length >= 2) {
         parseMRZLines(lines);
         extractFrontFields(fullBackText);
+        if (lines.at(0).startsWith('IDCHE')) {
+          __fillBirthPlaceAndIssuerFallback(fullBackText);
+        }
         await __boostSmallResidenceFromCanvas(workCanvas);
-        badge.textContent = '✅ Retro Letto';
+        badge.textContent = '✅ Retro Letto';     
         badge.style.color = '#16a34a';
 
       } else {
