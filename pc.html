@@ -710,30 +710,108 @@
         }
       }
     }
+      const surnameEl = __findFieldByLabelText('COGNOME');
+    if (surnameEl && /\d/.test(surnameEl.value || '')) {
+      surnameEl.value = (surnameEl.value || '')
+        .toUpperCase()
+        .replace(/6/g, 'G')
+        .replace(/0/g, 'O')
+        .replace(/1/g, 'I')
+        .replace(/5/g, 'S')
+        .replace(/8/g, 'B');
+    }
+
+    const birthPlaceEl = __findFieldByLabelText('COMUNE / STATO NASCITA');
+    const birthCountryEl = __findFieldByLabelText('PAESE DI NASCITA');
+    if (frontText) {
+      const mSexPlaceIso = frontText.match(/\b[FMX]\s+([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ\s'-]{2,})\s+(CHE|FRA|DEU|ESP|GBR|USA|AUT|BEL|NLD|PRT|ROU|POL)\b/);
+      if (mSexPlaceIso) {
+        if (birthPlaceEl) {
+          birthPlaceEl.value = mSexPlaceIso.at(1).trim();
+        }
+        const isoMap = {
+          CHE: 'Svizzera',
+          FRA: 'Francia',
+          DEU: 'Germania',
+          ESP: 'Spagna',
+          GBR: 'Regno Unito',
+          USA: 'Stati Uniti',
+          AUT: 'Austria',
+          BEL: 'Belgio',
+          NLD: 'Paesi Bassi',
+          PRT: 'Portogallo',
+          ROU: 'Romania',
+          POL: 'Polonia'
+        };
+        const isoCode = mSexPlaceIso.at(2);
+        if (birthCountryEl && isoMap[isoCode]) {
+          birthCountryEl.value = isoMap[isoCode];
+        }
+      }
+    }
+
     const issueDateEl = __findFieldByLabelText('DATA RILASCIO');
     if (issueDateEl && (issueDateEl.value || '').trim().length === 0 && frontText) {
-      const mSpaced = frontText.match(/\b(0\d|1\d|2\d|30|31)\s+(0\d|10|11|12)\s+(\d{2})\b/);
+      const mSpaced = frontText.match(/\b(0\d|1\d|2\d|30|31)[\s.\/-]*(0\d|10|11|12)[\s.\/-]*(\d{2})\b/);
       if (mSpaced) {
         const yy = Number(mSpaced.at(3));
         const yyyy = yy <= 50 ? (2000 + yy) : (1900 + yy);
         issueDateEl.value = mSpaced.at(1) + '/' + mSpaced.at(2) + '/' + yyyy;
+      } else {
+        const compact = frontText.replace(/\s+/g, '');
+        const mAlphaMonth = compact.match(/(\d{2})(GEN|FEB|MAR|APR|MAG|GIU|LUG|AGO|SET|OTT|NOV|DIC|JAN|MAY|JUN|JUL|AUG|SEP|OCT|DEC)(?:\/[A-Z]{3})?(20\d{2})/);
+        if (mAlphaMonth) {
+          const monthMap = {
+            GEN: '01', JAN: '01',
+            FEB: '02',
+            MAR: '03',
+            APR: '04',
+            MAG: '05', MAY: '05',
+            GIU: '06', JUN: '06',
+            LUG: '07', JUL: '07',
+            AGO: '08', AUG: '08',
+            SET: '09', SEP: '09',
+            OTT: '10', OCT: '10',
+            NOV: '11',
+            DIC: '12', DEC: '12'
+          };
+          const mm = monthMap[mAlphaMonth.at(2)];
+          if (mm) {
+            issueDateEl.value = mAlphaMonth.at(1) + '/' + mm + '/' + mAlphaMonth.at(3);
+          }
+        }
       }
     }
 
     const issuerEl = __findFieldByLabelText('ENTE RILASCIO');
     const resStateEl = __findFieldByLabelText('STATO RESIDENZA');
+    const headerNoiseRe = /(DATA DI RILASCIO|DATE OF ISSUE|DALE OF ISSUE|DATE OF DELIV|DOMICIL|RESIDENZA|RESIDENCE)/;
+    if (issuerEl && headerNoiseRe.test((issuerEl.value || '').toUpperCase())) {
+      issuerEl.value = '';
+    }
+    const cityCleanEl = __findFieldByLabelText('RESIDENZA');
+    if (cityCleanEl && headerNoiseRe.test((cityCleanEl.value || '').toUpperCase())) {
+      cityCleanEl.value = '';
+    }
+    const addrCleanEl = __findFieldByLabelText('INDIRIZZO');
+    if (addrCleanEl && headerNoiseRe.test((addrCleanEl.value || '').toUpperCase())) {
+      addrCleanEl.value = '';
+    }
     if (issuerEl && (issuerEl.value || '').trim().length === 0) {
-      const cantonLines = (frontText || '')
-        .split(/\r?\n/)
-        .map(s => s.trim())
-        .filter(s => /^[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-Þ\s'-]{2,}\s+(AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|VS|ZG|ZH)$/.test(s));
-      if (cantonLines.length > 0) {
-        issuerEl.value = cantonLines.at(cantonLines.length - 1);
+      const cantonRe = /^([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-Þ\s'-]{2,}\s+(AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|VS|ZG|ZH))(?:\s+[A-Z])?$/;
+      const cantonMatches = new Array();
+      for (const rawLine of (frontText || '').split(/\r?\n/)) {
+        const cm = rawLine.trim().match(cantonRe);
+        if (cm) cantonMatches.push(cm.at(1).trim());
+      }
+      if (cantonMatches.length > 0) {
+        issuerEl.value = cantonMatches.at(cantonMatches.length - 1);
       } else if (resStateEl && (resStateEl.value || '').trim().length > 0) {
         issuerEl.value = resStateEl.value.trim();
       }
     }
-  }    
+  }
+ 
   async function runMrzOCR() {
     const rawBack = buildRawRotatedCanvas('mrz');
     if (!rawBack || rawBack.width === 0) return;
@@ -761,7 +839,7 @@
        if (lines.length >= 2) {
         parseMRZLines(lines);
         extractFrontFields(fullBackText);
-        if (lines.at(0).startsWith('IDCHE')) {
+               if (lines.at(0).startsWith('IDCHE') || lines.at(0).startsWith('P<')) {
           __fillBirthPlaceAndIssuerFallback(fullBackText);
         }
         await __boostSmallResidenceFromCanvas(workCanvas);
