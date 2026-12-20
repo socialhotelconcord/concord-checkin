@@ -553,11 +553,142 @@
    async function runPaddleText(canvas) {
     const service = await window.__initPaddleOcr();
     const out = await service.recognize(canvas);
+    window.__lastPaddleOut = out;
     if (out && typeof out.text === 'string' && out.text.trim().length > 0) {
       return out.text;
     }
     const items = Array.isArray(out) ? out : (out && Array.isArray(out.lines) ? out.lines : []);
     return items.map(it => (it && it.text ? it.text : '')).filter(Boolean).join('\n');
+  }
+
+  function __findFieldByLabelText(needle) {
+    const labels = Array.from(document.querySelectorAll('label'));
+    for (const lbl of labels) {
+      if ((lbl.textContent || '').toUpperCase().includes(needle)) {
+        const forId = lbl.getAttribute('for');
+        if (forId) {
+          const byId = document.getElementById(forId);
+          if (byId) return byId;
+        }
+        const inside = lbl.querySelector('input, textarea');
+        if (inside) return inside;
+        if (lbl.parentElement) {
+          const sib = lbl.parentElement.querySelector('input, textarea');
+          if (sib) return sib;
+        }
+      }
+    }
+    return null;
+  }
+
+  function __normalizeLineRect(it) {
+    const raw = it && (it.box || it.bbox || it.rect || it.polygon || it.points);
+    if (!raw) return null;
+    if (typeof raw.x === 'number' && typeof raw.y === 'number' && typeof raw.width === 'number' && typeof raw.height === 'number') {
+      return { x: raw.x, y: raw.y, w: raw.width, h: raw.height };
+    }
+    if (Array.isArray(raw) && raw.length >= 4 && typeof raw.at(0) === 'number') {
+      const x1 = raw.at(0);
+      const y1 = raw.at(1);
+      const x2 = raw.at(2);
+      const y2 = raw.at(3);
+      return { x: x1, y: y1, w: x2 > x1 ? x2 - x1 : x2, h: y2 > y1 ? y2 - y1 : y2 };
+    }
+    if (Array.isArray(raw) && raw.length >= 4 && Array.isArray(raw.at(0))) {
+      const xs = raw.map(p => p.at(0));
+      const ys = raw.map(p => p.at(1));
+      const minX = Math.min.apply(null, xs);
+      const minY = Math.min.apply(null, ys);
+      return { x: minX, y: minY, w: Math.max.apply(null, xs) - minX, h: Math.max.apply(null, ys) - minY };
+    }
+    return null;
+  }
+
+  function __applySoftSharpen(canvas) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const w = canvas.width;
+    const h = canvas.height;
+    const src = ctx.getImageData(0, 0, w, h);
+    const dst = ctx.createImageData(w, h);
+    const s = src.data;
+    const d = dst.data;
+    const kernel = Array.of(0, -0.45, 0, -0.45, 2.8, -0.45, 0, -0.45, 0);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          let k = 0;
+          for (let ky = -1; ky <= 1; ky++) {
+            for (let kx = -1; kx <= 1; kx++) {
+              const idx = ((y + ky) * w + (x + kx)) * 4 + c;
+              sum += s.at(idx) * kernel.at(k);
+              k++;
+            }
+          }
+          const outIdx = (y * w + x) * 4 + c;
+          d[outIdx] = Math.max(0, Math.min(255, Math.round(sum)));
+        }
+        d[(y * w + x) * 4 + 3] = 255;
+      }
+    }
+    ctx.putImageData(dst, 0, 0);
+  }
+
+  async function __boostSmallResidenceFromCanvas(sourceCanvas) {
+    const cityEl = __findFieldByLabelText('RESIDENZA');
+    const addrEl = __findFieldByLabelText('INDIRIZZO');
+    if (!cityEl || (cityEl.value || '').trim().length > 0) return;
+
+    const out = window.__lastPaddleOut;
+    const items = Array.isArray(out) ? out : (out && Array.isArray(out.lines) ? out.lines : []);
+    const smallRects = [];
+    for (const it of items) {
+      const txt = ((it && it.text) ? it.text : '').toUpperCase();
+      if (txt.includes('<<')) continue;
+      const r = __normalizeLineRect(it);
+      if (!r || r.w <= 0 || r.h <= 0) continue;
+      if (r.h <= sourceCanvas.height * 0.045) {
+        smallRects.push(r);
+      }
+    }
+    if (smallRects.length === 0) return;
+
+    const padX = Math.round(sourceCanvas.width * 0.03);
+    const padY = Math.round(sourceCanvas.height * 0.03);
+    const minX = Math.max(0, Math.min.apply(null, smallRects.map(r => r.x)) - padX);
+    const minY = Math.max(0, Math.min.apply(null, smallRects.map(r => r.y)) - padY);
+    const maxX = Math.min(sourceCanvas.width, Math.max.apply(null, smallRects.map(r => r.x + r.w)) + padX);
+    const maxY = Math.min(sourceCanvas.height, Math.max.apply(null, smallRects.map(r => r.y + r.h)) + padY);
+    const cropW = Math.round(maxX - minX);
+    const cropH = Math.round(maxY - minY);
+    if (cropW < 40 || cropH < 20) return;
+
+    const zoomCanvas = document.createElement('canvas');
+    zoomCanvas.width = cropW * 2;
+    zoomCanvas.height = cropH * 2;
+    const zCtx = zoomCanvas.getContext('2d', { willReadFrequently: true });
+    zCtx.imageSmoothingEnabled = true;
+    zCtx.imageSmoothingQuality = 'high';
+    zCtx.drawImage(sourceCanvas, minX, minY, cropW, cropH, 0, 0, zoomCanvas.width, zoomCanvas.height);
+    __applySoftSharpen(zoomCanvas);
+
+    const savedOut = window.__lastPaddleOut;
+    const zoomedText = (await runPaddleText(zoomCanvas)).toUpperCase();
+    window.__lastPaddleOut = savedOut;
+    console.log('PADDLE SMALL-TEXT 2X OCR:\n' + zoomedText);
+
+    const zLines = zoomedText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const postalRe = /^(?:[A-Z]{1,2}-)?(\d{4,5})\s+([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ\s'-]{1,})$/;
+    for (let i = 0; i < zLines.length; i++) {
+      const m = zLines.at(i).match(postalRe);
+      if (m) {
+        cityEl.value = m.at(2).trim();
+        if (addrEl && (addrEl.value || '').trim().length === 0 && i > 0) {
+          addrEl.value = zLines.at(i - 1);
+        }
+        break;
+      }
+    }
   }
   async function runMrzOCR() {
     const rawBack = buildRawRotatedCanvas('mrz');
@@ -583,12 +714,14 @@
 
       const lines = extractMrzLinesFromText(fullBackText);
       document.getElementById('mrzBox').value = lines.join('\n');
-
-      if (lines.length >= 2) {
+      
+        if (lines.length >= 2) {
         parseMRZLines(lines);
         extractFrontFields(fullBackText);
+        await __boostSmallResidenceFromCanvas(workCanvas);
         badge.textContent = '✅ Retro Letto';
         badge.style.color = '#16a34a';
+
       } else {
         badge.textContent = '⚠️ MRZ parziale';
         badge.style.color = '#dc2626';
@@ -621,6 +754,7 @@
       const text = (await runPaddleText(workCanvas)).toUpperCase();
       console.log('PADDLE FRONT OCR:\n' + text);
       extractFrontFields(text);
+      await __boostSmallResidenceFromCanvas(workCanvas);
       badge.textContent = '✅ Fronte Letto';
       badge.style.color = '#16a34a';
     } catch (err) {
