@@ -676,7 +676,6 @@
     const zoomedText = (await runPaddleText(zoomCanvas)).toUpperCase();
     window.__lastPaddleOut = savedOut;
     console.log('PADDLE SMALL-TEXT 2X OCR:\n' + zoomedText);
-
     const zLines = zoomedText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     const postalRe = /^(?:[A-Z]{1,2}-)?(\d{4,5})\s+([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ\s'-]{1,})$/;
     for (let i = 0; i < zLines.length; i++) {
@@ -690,6 +689,35 @@
       }
     }
   }
+
+  function __fillBirthPlaceAndIssuerFallback(frontText) {
+    const birthEl = __findFieldByLabelText('COMUNE / STATO NASCITA');
+    if (birthEl && (birthEl.value || '').trim().length === 0 && frontText) {
+      const fLines = frontText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const labelRe = /(LIEU DE NAISSANCE|PLACE OF BIRTH|GEBURTSORT|LUGAR DE NACIMIENTO)/;
+      const noiseRe = /(NATIONALIT|SEXE|SEX|DATE|NOM|SURNAME|PRENOM|GIVEN|DOCUMENT|EXPIR|SIGNAT|USAGE|CARD|CARTE|REPUBLIQUE)/;
+      for (let i = 0; i < fLines.length; i++) {
+        const line = fLines.at(i);
+        if (labelRe.test(line)) {
+          const inline = line.replace(/^.*?(LIEU DE NAISSANCE|PLACE OF BIRTH|GEBURTSORT|LUGAR DE NACIMIENTO)\s*[:\/\-]?\s*/, '').trim();
+          const candidate = (inline.length >= 2 && !noiseRe.test(inline))
+            ? inline
+            : (i + 1 < fLines.length ? fLines.at(i + 1) : '');
+          if (candidate && candidate.length >= 2 && !noiseRe.test(candidate) && !/\d{2}/.test(candidate)) {
+            birthEl.value = candidate;
+            break;
+          }
+        }
+      }
+    }
+
+    const issuerEl = __findFieldByLabelText('ENTE RILASCIO');
+    const resStateEl = __findFieldByLabelText('STATO RESIDENZA');
+    if (issuerEl && (issuerEl.value || '').trim().length === 0 && resStateEl && (resStateEl.value || '').trim().length > 0) {
+      issuerEl.value = resStateEl.value.trim();
+    }
+  }
+    
   async function runMrzOCR() {
     const rawBack = buildRawRotatedCanvas('mrz');
     if (!rawBack || rawBack.width === 0) return;
@@ -754,6 +782,7 @@
       const text = (await runPaddleText(workCanvas)).toUpperCase();
       console.log('PADDLE FRONT OCR:\n' + text);
       extractFrontFields(text);
+      __fillBirthPlaceAndIssuerFallback(text);
       await __boostSmallResidenceFromCanvas(workCanvas);
       badge.textContent = '✅ Fronte Letto';
       badge.style.color = '#16a34a';
