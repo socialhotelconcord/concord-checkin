@@ -839,11 +839,28 @@
       const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
       wCtx.imageSmoothingEnabled = true;
       wCtx.drawImage(rawBack, 0, 0, workCanvas.width, workCanvas.height);
-
-      const fullBackText = (await runPaddleText(workCanvas)).toUpperCase();
+     const fullBackText = (await runPaddleText(workCanvas)).toUpperCase();
       console.log('PADDLE FULL BACK OCR:\n' + fullBackText);
 
-            const rawLines = extractMrzLinesFromText(fullBackText);
+      let rawLines = extractMrzLinesFromText(fullBackText);
+      if (rawLines.length < 3) {
+        const stripY = Math.round(workCanvas.height * 0.58);
+        const stripH = workCanvas.height - stripY;
+        const mrzStrip = document.createElement('canvas');
+        mrzStrip.width = workCanvas.width;
+        mrzStrip.height = stripH;
+        const sCtx = mrzStrip.getContext('2d', { willReadFrequently: true });
+        sCtx.drawImage(workCanvas, 0, stripY, workCanvas.width, stripH, 0, 0, mrzStrip.width, stripH);
+        const savedOut = window.__lastPaddleOut;
+        const stripText = (await runPaddleText(mrzStrip)).toUpperCase();
+        window.__lastPaddleOut = savedOut;
+        console.log('PADDLE MRZ STRIP OCR:\n' + stripText);
+        const stripLines = extractMrzLinesFromText(stripText);
+        if (stripLines.length > rawLines.length) {
+          rawLines = stripLines;
+        }
+      }
+
       const lines = (function (arr) {
         if (!Array.isArray(arr) || arr.length !== 2) return arr;
         const weights = Array.of(7, 3, 1);
@@ -1050,10 +1067,14 @@
        if (!document.getElementById('fRilascioDoc').value) {
       for (let i = 0; i < lines.length; i++) {
         const lineCurr = lines.at(i) || '';
-        if (/(COMUNE\s+D[I1L]?|MUNICI[PR]ALITY|QUESTURA|PREFECTURE|STADT|AUTHORITY|AUTORITA)/i.test(lineCurr)) {
+        if (/(COMUNE\s+D[I1L]?|MU[NV]ICI[PR]ALITY|QUESTURA|PREFECTURE|STADT|AUTHORITY|AUTORITA)/i.test(lineCurr)) {
           let ente = lineCurr;
-          if (/COMUNE\s+D[I1L]?\b|MUNICI[PR]ALITY/i.test(lineCurr)) {
-            const afterLabel = lineCurr.replace(/^.*?(COMUNE\s+D[I1L]?|MUNICI[PR]ALITY)\s*/i, '').replace(/[^A-Z\s\-']/g, '').trim();
+          if (/COMUNE\s+D[I1L]?\b|MU[NV]ICI[PR]ALITY/i.test(lineCurr)) {
+            const afterLabel = lineCurr
+              .replace(/^.*?(COMUNE\s+D[I1L]?|MU[NV]ICI[PR]ALITY)\s*/i, '')
+              .replace(/\bMU[NV]ICI[PR]ALITY\b/gi, '')
+              .replace(/[^A-Z\s\-']/g, '')
+              .trim();
             const nextCity = (lines.at(i + 1) || '').replace(/[^A-Z\s\-']/g, '').trim();
             const cityToken = afterLabel.length >= 2 ? afterLabel : nextCity;
             ente = cityToken.length >= 2 ? ('COMUNE DI ' + cityToken) : '';
