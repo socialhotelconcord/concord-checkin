@@ -544,11 +544,16 @@
     function normalizeMrzLine(raw) {
     return raw.replace(/[^A-Z0-9<]/g, '').trim();
   }
+   function isShortTd1TopLine(l) {
+    return l.length >= 11 && l.length < 25 && /^(C<|I<|ID|IA|1D|AC|[A-Z]{2}\d{5}[A-Z]{2})/.test(l);
+  }
+
   function extractMrzLinesFromText(rawText) {
     return rawText
       .split('\n')
       .map(normalizeMrzLine)
-      .filter(l => l.length >= 25 && (l.includes('<') || /[0-9OQDILZSB]{6}[0-9A-Z][MF<][0-9OQDILZSB]{6}/.test(l)));
+      .filter(l => (l.length >= 25 && (l.includes('<') || /[0-9OQDILZSB]{6}[0-9A-Z][MF<][0-9OQDILZSB]{6}/.test(l))) || isShortTd1TopLine(l))
+      .map(l => isShortTd1TopLine(l) ? l.padEnd(30, '<') : l);
   }
    async function runPaddleText(canvas) {
     const service = await window.__initPaddleOcr();
