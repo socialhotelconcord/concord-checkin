@@ -749,14 +749,18 @@
         }
       }
     }
-
-    const issueDateEl = __findFieldByLabelText('DATA RILASCIO');
+      const issueDateEl = __findFieldByLabelText('DATA RILASCIO');
+    const birthKnownEl = document.getElementById('fDataNascita');
+    const expKnownEl = document.getElementById('fScadenzaDoc');
+    const birthKnownVal = birthKnownEl ? birthKnownEl.value.trim() : '';
+    const expKnownVal = expKnownEl ? expKnownEl.value.trim() : '';
     if (issueDateEl && (issueDateEl.value || '').trim().length === 0 && frontText) {
-      const mSpaced = frontText.match(/\b(0\d|1\d|2\d|30|31)[\s.\/-]*(0\d|10|11|12)[\s.\/-]*(\d{2})\b/);
-      if (mSpaced) {
-        const yy = Number(mSpaced.at(3));
-        const yyyy = yy <= 50 ? (2000 + yy) : (1900 + yy);
-        issueDateEl.value = mSpaced.at(1) + '/' + mSpaced.at(2) + '/' + yyyy;
+      const currYY = new Date().getFullYear() % 100;
+      const mSpaced = frontText.match(/\b(0\d|1\d|2\d|30|31)[\s.-]*(0\d|10|11|12)[\s.-]*(\d{2})\b/);
+      const candYY = mSpaced ? Number(mSpaced.at(3)) : -1;
+      const candDate = mSpaced ? (mSpaced.at(1) + '/' + mSpaced.at(2) + '/' + (2000 + candYY)) : '';
+      if (mSpaced && candYY >= 10 && candYY <= currYY + 1 && candDate !== birthKnownVal && candDate !== expKnownVal) {
+        issueDateEl.value = candDate;
       } else {
         const compact = frontText.replace(/\s+/g, '');
         const mAlphaMonth = compact.match(/(\d{2})(GEN|FEB|MAR|APR|MAG|GIU|LUG|AGO|SET|OTT|NOV|DIC|JAN|MAY|JUN|JUL|AUG|SEP|OCT|DEC)(?:\/[A-Z]{3})?(20\d{2})/);
@@ -1042,8 +1046,10 @@
       for (let i = 0; i < lines.length; i++) {
         const lineCurr = lines.at(i) || '';
         if (/(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY|AUTHORITY|AUTORITA)/i.test(lineCurr)) {
-
-          if (/MINISTERO\s+DELL.INTERNO/i.test(lineCurr)) continue;
+                  if (/MINISTERO[\sA-Z']*(INTERNO|IRTERNO|LNTERNO)/i.test(lineCurr)) {
+            fillField('fRilascioDoc', "MINISTERO DELL'INTERNO", true);
+            break;
+          }
           let ente = lineCurr;
           if (/^(AUTHORITY|AUTORITA|ENTE|ISSUING)/i.test(ente) && lines.at(i + 1)) {
             ente = lines.at(i + 1);
@@ -1073,56 +1079,72 @@
           // Se c'è già testo sulla stessa riga dopo l'etichetta
           const sameLine = lines[i].replace(/.*(?:RESIDENZA|RESIDENCE|INDIRIZZO|ADDRESS|ADRESSE|WOHNORT|DOMICILIO)[\s:\/\-]*/i, '').trim();
           if (sameLine.length >= 4 && !stopWords.test(sameLine)) rawAddrLines.push(sameLine);
+            const isMrzNoise = (line) => {
+            const compact = (line || '').replace(/[^A-Z0-9<]/g, '');
+            return compact.includes('<<')
+              || compact.length >= 25
+              || /^(C<|I<|ID|IA|1D)[A-Z0-9<]{6,}$/.test(compact)
+              || /^\d{6}[0-9A-Z][MF<]/.test(compact);
+          };
           for (let j = 1; j <= 3; j++) {
-            const nxt = lines[i + j];
-            if (!nxt || stopWords.test(nxt) || /^[A-Z0-9<]{25,}$/.test(nxt)) break;
+            const nxt = lines.at(i + j);
+            if (!nxt || stopWords.test(nxt) || isMrzNoise(nxt)) break;
             rawAddrLines.push(nxt);
           }
           break;
         }
       }
-
       if (rawAddrLines.length === 0) {
+        const isMrzLineFallback = (line) => {
+          const compact = (line || '').replace(/[^A-Z0-9<]/g, '');
+          return compact.includes('<<')
+            || compact.length >= 25
+            || /^(C<|I<|ID|IA|1D)[A-Z0-9<]{6,}$/.test(compact)
+            || /^\d{6}[0-9A-Z][MF<]/.test(compact);
+        };
         const streetIdx = lines.findIndex(l => /\b(VIA|VIALE|CORSO|PIAZZA|PIAZZALE|STRADA|VICOLO|LARGO|CONTRADA|LOCALITA|FRAZIONE|RUE|AVENUE|BOULEVARD|STREET|ROAD|STRASSE|PLATZ|CALLE|AVENIDA)\b/i.test(l));
         if (streetIdx !== -1) {
-          rawAddrLines.push(lines[streetIdx]);
-          const prevLine = lines[streetIdx - 1] || '';
-          const nextLine = lines[streetIdx + 1] || '';
-          // Su CIE italiana spesso il Comune (es. TORINO (TO)) è sulla riga prima o dopo la Via
-          if (prevLine && /\b\d{5}\b|\([A-Z]{2}\)/.test(prevLine) && !stopWords.test(prevLine)) {
+          rawAddrLines.push(lines.at(streetIdx));
+          const prevLine = streetIdx > 0 ? (lines.at(streetIdx - 1) || '') : '';
+          const nextLine = lines.at(streetIdx + 1) || '';
+          if (prevLine && /\b\d{5}\b|\([A-Z]{2}\)/.test(prevLine) && !stopWords.test(prevLine) && !isMrzLineFallback(prevLine)) {
             rawAddrLines.unshift(prevLine);
           }
-          if (nextLine && !stopWords.test(nextLine) && !/^[A-Z0-9<]{25,}$/.test(nextLine)) {
+          if (nextLine && !stopWords.test(nextLine) && !isMrzLineFallback(nextLine)) {
             rawAddrLines.push(nextLine);
           }
         }
       }
-
       const cleanedParts = rawAddrLines
-        .map(p => p.replace(/[^A-Z0-9\s,\.\-\/\(\)']/g, '').replace(/\s+/g, ' ').trim())
+        .map(p => p.replace(/[^A-Z0-9\s,.\-()']/g, '').replace(/\s+/g, ' ').trim())
         .filter(p => p.length >= 3);
 
-            if (cleanedParts.length > 0) {
-        let viaPart = '';
+      if (cleanedParts.length > 0) {
         let cittaPart = '';
         const streetRx = /\b(VIA|VIALE|CORSO|PIAZZA|PIAZZALE|STRADA|VICOLO|LARGO|CONTRADA|LOCALITA|FRAZIONE|RUE|AVENUE|BOULEVARD|STREET|ROAD|STRASSE|PLATZ|CALLE|AVENIDA)\b/i;
 
-               const fullAddress = cleanedParts.join(' ').replace(/\s+/g, ' ').trim();
+        const fullAddress = cleanedParts.join(' ').replace(/\s+/g, ' ').trim();
         for (const part of cleanedParts) {
           if (!streetRx.test(part) && !cittaPart) {
             cittaPart = part.replace(/\b\d{5}\b/g, '').replace(/\([A-Z]{2}\)/g, '').replace(/\s+/g, ' ').trim();
           }
         }
-        if (!cittaPart) {
-          const cityTail = fullAddress.match(/\b([A-Z']{3,})\s*\([A-Z]{2}\)/);
-          if (cityTail) cittaPart = cityTail.at(1).trim();
+        const cityTailMatch = fullAddress.match(/\s+([A-Z']{3,}(?:\s+[A-Z']{2,})?)\s*\([A-Z]{2}\).*$/);
+        if (!cittaPart && cityTailMatch) {
+          cittaPart = cityTailMatch.at(1).trim();
+        }
+        let viaOnly = fullAddress;
+        if (cityTailMatch) {
+          viaOnly = fullAddress.slice(0, cityTailMatch.index).trim();
+        } else if (cittaPart) {
+          viaOnly = cleanedParts.filter(p => streetRx.test(p)).join(' ').trim() || fullAddress;
         }
         if (cittaPart && !document.getElementById('fCittaResidenza').value) {
           fillField('fCittaResidenza', cittaPart, true);
         }
-        if (fullAddress && !document.getElementById('fViaResidenza').value) {
-          fillField('fViaResidenza', fullAddress, true);
-        } 
+        if (viaOnly && !document.getElementById('fViaResidenza').value) {
+          fillField('fViaResidenza', viaOnly, true);
+        }
       }
     }
 
@@ -1603,7 +1625,7 @@
       AUT: { naz: 'Austriaco', stato: 'Austria', lingua: 'Tedesco' },
       BEL: { naz: 'Belga', stato: 'Belgio', lingua: 'Francese' },
       NLD: { naz: 'Olandese', stato: 'Paesi Bassi', lingua: 'Inglese' },
-      PRT: { naz: 'Portoghese', stato: 'Portogallo', lingua: 'Portoghese' },
+      PRT: { naz: 'Portoghese', stato: 'Portogallo', lingua: 'Inglese' },
       POL: { naz: 'Polacco', stato: 'Polonia', lingua: 'Inglese' },
       ROU: { naz: 'Rumeno', stato: 'Romania', lingua: 'Inglese' },
       RUS: { naz: 'Russo', stato: 'Russia', lingua: 'Inglese' },
@@ -1645,7 +1667,7 @@
       AZE: { naz: 'Azero', stato: 'Azerbaigian', lingua: 'Inglese' },
       CAN: { naz: 'Canadese', stato: 'Canada', lingua: 'Inglese' },
       MEX: { naz: 'Messicano', stato: 'Messico', lingua: 'Spagnolo' },
-      BRA: { naz: 'Brasiliano', stato: 'Brasile', lingua: 'Portoghese' },
+      BRA: { naz: 'Brasiliano', stato: 'Brasile', lingua: 'Inglese' },
       ARG: { naz: 'Argentino', stato: 'Argentina', lingua: 'Spagnolo' },
       CHL: { naz: 'Cileno', stato: 'Cile', lingua: 'Spagnolo' },
       COL: { naz: 'Colombiano', stato: 'Colombia', lingua: 'Spagnolo' },
