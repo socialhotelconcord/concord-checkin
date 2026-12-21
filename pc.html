@@ -1050,19 +1050,20 @@
        if (!document.getElementById('fRilascioDoc').value) {
       for (let i = 0; i < lines.length; i++) {
         const lineCurr = lines.at(i) || '';
-        if (/(COMUNE\s+DI|MINISTERO|QUESTURA|PREFECTURE|STADT|MUNICIPALITY|AUTHORITY|AUTORITA)/i.test(lineCurr)) {
-                  if (/MINISTERO[\sA-Z']*(INTERNO|IRTERNO|LNTERNO)/i.test(lineCurr)) {
-            fillField('fRilascioDoc', "MINISTERO DELL'INTERNO", true);
-            break;
-          }
+        if (/(COMUNE\s+D[I1L]?|MUNICI[PR]ALITY|QUESTURA|PREFECTURE|STADT|AUTHORITY|AUTORITA)/i.test(lineCurr)) {
           let ente = lineCurr;
-          if (/^(AUTHORITY|AUTORITA|ENTE|ISSUING)/i.test(ente) && lines.at(i + 1)) {
+          if (/COMUNE\s+D[I1L]?\b|MUNICI[PR]ALITY/i.test(lineCurr)) {
+            const afterLabel = lineCurr.replace(/^.*?(COMUNE\s+D[I1L]?|MUNICI[PR]ALITY)\s*/i, '').replace(/[^A-Z\s\-']/g, '').trim();
+            const nextCity = (lines.at(i + 1) || '').replace(/[^A-Z\s\-']/g, '').trim();
+            const cityToken = afterLabel.length >= 2 ? afterLabel : nextCity;
+            ente = cityToken.length >= 2 ? ('COMUNE DI ' + cityToken) : '';
+          } else if (/^(AUTHORITY|AUTORITA|ENTE|ISSUING)/i.test(ente) && lines.at(i + 1)) {
             ente = lines.at(i + 1);
           }
           const matchEnte = ente.match(/(COMUNE\s+DI\s+[A-Z\s\-']+|QUESTURA\s+DI\s+[A-Z\s\-']+)/i);
           const cleanedEnte = (matchEnte ? matchEnte.at(1) : ente)
             .replace(/\b(EMISSIONE|ISSUING|SCADENZA|EXPIRY)\b.*/i, '')
-            .replace(/[^A-Z0-9\s\.\-']/g, '')
+            .replace(/[^A-Z0-9\s.\-']/g, '')
             .replace(/\s+/g, ' ')
             .trim();
           if (cleanedEnte.length >= 4) {
