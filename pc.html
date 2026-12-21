@@ -544,17 +544,69 @@
     function normalizeMrzLine(raw) {
     return raw.replace(/[^A-Z0-9<]/g, '').trim();
   }
-   function isShortTd1TopLine(l) {
-    return l.length >= 11 && l.length < 25 && /^(C<|I<|ID|IA|1D|AC|[A-Z]{2}\d{5}[A-Z]{2})/.test(l);
+    function buildGeometricMrzLines(paddleOut, fallbackText) {
+    const items = Array.isArray(paddleOut)
+      ? paddleOut
+      : (paddleOut && Array.isArray(paddleOut.lines) ? paddleOut.lines : []);
+
+    const positioned = [];
+    for (const it of items) {
+      const clean = normalizeMrzLine(((it && it.text) ? it.text : '').toUpperCase());
+      if (clean.length < 2) continue;
+      const r = __normalizeLineRect(it);
+      if (!r || r.h <= 0) continue;
+      positioned.push({ text: clean, x: r.x, cy: r.y + r.h / 2, h: r.h });
+    }
+
+    if (positioned.length === 0) {
+      return (fallbackText || '')
+        .split('\n')
+        .map(normalizeMrzLine)
+        .filter(l => l.length >= 10 && (l.includes('<') || /[0-9OQDILZSB]{6}[0-9A-Z][MF<]/.test(l)));
+    }
+
+    positioned.sort((a, b) => a.cy - b.cy);
+    const rows = [];
+    for (const box of positioned) {
+      const lastRow = rows.length > 0 ? rows.at(rows.length - 1) : null;
+      const tol = lastRow ? Math.max(lastRow.avgH, box.h) * 0.65 : 0;
+      if (lastRow && Math.abs(box.cy - lastRow.cy) <= tol) {
+        lastRow.boxes.push(box);
+        const total = lastRow.boxes.length;
+        lastRow.cy = (lastRow.cy * (total - 1) + box.cy) / total;
+        lastRow.avgH = Math.max(lastRow.avgH, box.h);
+      } else {
+        rows.push({ cy: box.cy, avgH: box.h, boxes: Array.of(box) });
+      }
+    }
+
+    const merged = rows.map(row => {
+      row.boxes.sort((a, b) => a.x - b.x);
+      return row.boxes.map(b => b.text).join('');
+    });
+
+    const isMrzCandidate = (l) => {
+      if (l.includes('<<') && l.length >= 10) return true;
+      if (/^[0-9OQDILZSB]{6}[0-9OQDILZSB][MF<01][0-9OQDILZSB]{6}/.test(l)) return true;
+      if (l.includes('<') && l.length >= 10) return true;
+      return false;
+    };
+
+    const hits = merged.filter(isMrzCandidate);
+    if (hits.length >= 2) {
+      const tail3 = merged.slice(-3);
+      const tail2 = merged.slice(-2);
+      const looksTd3 = tail2.every(l => l.length >= 36);
+      if (looksTd3) return tail2.map(l => l.padEnd(44, '<'));
+      return tail3.map(l => l.padEnd(30, '<'));
+    }
+    return hits;
   }
 
   function extractMrzLinesFromText(rawText) {
-    return rawText
-      .split('\n')
-      .map(normalizeMrzLine)
-      .filter(l => (l.length >= 25 && (l.includes('<') || /[0-9OQDILZSB]{6}[0-9A-Z][MF<][0-9OQDILZSB]{6}/.test(l))) || isShortTd1TopLine(l))
-      .map(l => isShortTd1TopLine(l) ? l.padEnd(30, '<') : l);
+    return buildGeometricMrzLines(window.__lastPaddleOut, rawText);
   }
+
    async function runPaddleText(canvas) {
     const service = await window.__initPaddleOcr();
     const out = await service.recognize(canvas);
