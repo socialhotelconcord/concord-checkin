@@ -591,18 +591,19 @@
       if (l.includes('<') && l.length >= 10) return true;
       return false;
     };
-
-    const hits = merged.filter(isMrzCandidate);
+      const hits = merged.filter(isMrzCandidate);
     if (hits.length >= 2) {
       const tail3 = merged.slice(-3);
       const tail2 = merged.slice(-2);
-      const looksTd3 = tail2.every(l => l.length >= 36);
+      const l2a = tail2.at(0) || '';
+      const l2b = tail2.at(1) || '';
+      const looksFrenchTd2 = (l2a.startsWith('IDFRA') || /^1DFRA/.test(l2a)) && l2a.length >= 30 && l2a.length <= 40 && l2b.length >= 30 && l2b.length <= 40;
+      if (looksFrenchTd2) return tail2.map(l => l.padEnd(36, '<'));
+      const looksTd3 = tail2.every(l => l.length >= 38);
       if (looksTd3) return tail2.map(l => l.padEnd(44, '<'));
       return tail3.map(l => l.padEnd(30, '<'));
     }
     return hits;
-  }
-
   function extractMrzLinesFromText(rawText) {
     return buildGeometricMrzLines(window.__lastPaddleOut, rawText);
   }
@@ -949,7 +950,9 @@
       document.getElementById('mrzBox').value = lines.join('\n');
        if (lines.length >= 2) {
         parseMRZLines(lines);
+        extractGeometricFrontFields(window.__lastPaddleOut, workCanvas.width, workCanvas.height);
         extractFrontFields(fullBackText);
+
                if (lines.at(0).startsWith('IDCHE') || lines.at(0).startsWith('P<')) {
           __fillBirthPlaceAndIssuerFallback(fullBackText);
         }
@@ -988,9 +991,11 @@
 
       const text = (await runPaddleText(workCanvas)).toUpperCase();
       console.log('PADDLE FRONT OCR:\n' + text);
+      extractGeometricFrontFields(window.__lastPaddleOut, workCanvas.width, workCanvas.height);
       extractFrontFields(text);
       __fillBirthPlaceAndIssuerFallback(text);
       await __boostSmallResidenceFromCanvas(workCanvas);
+
       badge.textContent = '✅ Fronte Letto';
       badge.style.color = '#16a34a';
     } catch (err) {
@@ -999,7 +1004,169 @@
       setBanner('⚠️ Impossibile leggere automaticamente il fronte: completa a mano guardando la foto.', '#fef3c7', '#d97706', '#92400e');
     }
   }
-  function extractFrontFields(rawText) {
+    function extractGeometricFrontFields(paddleOut, canvasW, canvasH) {
+    const items = Array.isArray(paddleOut)
+      ? paddleOut
+      : (paddleOut && Array.isArray(paddleOut.lines) ? paddleOut.lines : Array.of());
+    if (items.length === 0) return;
+
+    const boxes = Array.of();
+    for (const it of items) {
+      const rawTxt = ((it && it.text) ? it.text : '').toUpperCase().replace(/\s+/g, ' ').trim();
+      if (!rawTxt || rawTxt.includes('<<')) continue;
+      const r = __normalizeLineRect(it);
+      if (!r || r.w <= 0 || r.h <= 0) continue;
+      boxes.push({
+        text: rawTxt,
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        cx: r.x + r.w / 2,
+        cy: r.y + r.h / 2
+      });
+    }
+    if (boxes.length === 0) return;
+
+    const birthKnown = (document.getElementById('fDataNascita').value || '').trim();
+    const expKnown = (document.getElementById('fScadenzaDoc').value || '').trim();
+    const currYear = new Date().getFullYear();
+
+    const monthMap = {
+      GEN: '01', JAN: '01', ENE: '01',
+      FEB: '02', FEV: '02',
+      MAR: '03', MRZ: '03',
+      APR: '04', AVR: '04', ABR: '04',
+      MAG: '05', MAY: '05', MAI: '05',
+      GIU: '06', JUN: '06',
+      LUG: '07', JUL: '07',
+      AGO: '08', AUG: '08', AOU: '08',
+      SET: '09', SEP: '09',
+      OTT: '10', OCT: '10', OKT: '10',
+      NOV: '11',
+      DIC: '12', DEC: '12', DEZ: '12'
+    };
+
+    const parseAnyDate = (txt) => {
+      if (!txt) return '';
+      const clean = txt.replace(/\b([0-3][0-9OQDILZSB])[\.\/\-\s]+([0-1][0-9OQDILZSB])[\.\/\-\s]+((?:19|20)?[0-9OQDILZSB]{2})\b/g, (m, d, mo, y) => {
+        const dd = fixDigits(d);
+        const mm = fixDigits(mo);
+        const yc = fixDigits(y);
+        const yyyy = yc.length === 4 ? yc : (yc.length === 2 ? String(parseInt(yc, 10) <= (currYear % 100) + 20 ? 2000 + parseInt(yc, 10) : 1900 + parseInt(yc, 10)) : '');
+        return yyyy ? (dd + '/' + mm + '/' + yyyy) : m;
+      });
+      const mNum = clean.match(/\b(0[1-9]|[12]\d|3[01])[\/\.\-\s]+(0[1-9]|1[0-2])[\/\.\-\s]+(19\d{2}|20\d{2})\b/);
+      if (mNum) return mNum.at(1) + '/' + mNum.at(2) + '/' + mNum.at(3);
+      const mAlpha = clean.match(/\b(0[1-9]|[12]\d|3[01])[\s\/\.\-]+([A-Z]{3,4})(?:[\s\/]+([A-Z]{3,4}))?[\s\/\.\-]+(19\d{2}|20\d{2})\b/);
+      if (mAlpha && monthMap[mAlpha.at(2)]) {
+        return mAlpha.at(1) + '/' + monthMap[mAlpha.at(2)] + '/' + mAlpha.at(4);
+      }
+      return '';
+    };
+
+    const findSpatialCandidates = (anchor) => {
+      const inlineList = Array.of();
+      const belowList = Array.of();
+      for (const b of boxes) {
+        if (b === anchor) continue;
+        const dy = b.cy - anchor.cy;
+        const dxStart = b.x - anchor.x;
+        const overlapX = Math.min(anchor.x + anchor.w, b.x + b.w) - Math.max(anchor.x, b.x);
+        if (Math.abs(dy) <= anchor.h * 0.7 && b.x > anchor.x + anchor.w * 0.4) {
+          inlineList.push({ box: b, score: b.x - (anchor.x + anchor.w) });
+        } else if (dy > anchor.h * 0.35 && dy <= anchor.h * 3.2 && (overlapX > -canvasW * 0.04 || Math.abs(dxStart) <= canvasW * 0.16)) {
+          belowList.push({ box: b, score: dy + Math.abs(dxStart) * 0.35 });
+        }
+      }
+      inlineList.sort((a, b) => a.score - b.score);
+      belowList.sort((a, b) => a.score - b.score);
+      return inlineList.concat(belowList).map(x => x.box);
+    };
+
+    const issueLabelRx = /(EMISSIONE|RILASCIO|DATA DI RILASCIO|DATE OF ISSUE|ISSUED|DELIVRANCE|DELIVREE LE|DELIVRE LE|AUSSTELLUNGSDATUM|AUSGESTELLT|FECHA DE EXPEDICION|EXPEDICION)/;
+    const expiryLabelRx = /(SCADENZA|EXPIRY|DATE OF EXPIRY|VALABLE JUSQU|GULTIG BIS|CADUCIDAD)/;
+    const birthLabelRx = /(LUOGO DI NASCITA|COMUNE DI NASCITA|NATO A|NATA A|PLACE OF BIRTH|BIRTHPLACE|LIEU DE NAISSANCE|NE\(E\) A|NEE A|NE A|GEBURTSORT|LUGAR DE NACIMIENTO)/;
+    const stopNoiseRx = /\b(COGNOME|SURNAME|NOM|NOME|GIVEN|PRENOM|SESSO|SEX|SEXE|STATURA|HEIGHT|TAILLE|CITTADINANZA|NATIONALITY|NATIONALITE|NAZIONALITA|FIRMA|SIGNATURE|DOCUMENT|CARTE|CARD|PASSPORT|PASSEPORT|REPUBLIQUE|REPUBBLICA|BUNDESREPUBLIK)\b/;
+
+    if (!document.getElementById('fDataRilascioDoc').value) {
+      for (const b of boxes) {
+        if (!issueLabelRx.test(b.text)) continue;
+        const inlineDate = parseAnyDate(b.text);
+        if (inlineDate && inlineDate !== birthKnown && inlineDate !== expKnown) {
+          fillField('fDataRilascioDoc', inlineDate, true);
+          break;
+        }
+        const cands = findSpatialCandidates(b);
+        let found = '';
+        for (const c of cands) {
+          const dt = parseAnyDate(c.text);
+          const yr = dt ? parseInt(dt.slice(6), 10) : 0;
+          if (dt && dt !== birthKnown && dt !== expKnown && yr >= 2005 && yr <= currYear) {
+            found = dt;
+            break;
+          }
+        }
+        if (found) {
+          fillField('fDataRilascioDoc', found, true);
+          break;
+        }
+      }
+    }
+
+    if (!document.getElementById('fScadenzaDoc').value) {
+      for (const b of boxes) {
+        if (!expiryLabelRx.test(b.text)) continue;
+        const inlineExp = parseAnyDate(b.text);
+        if (inlineExp && inlineExp !== birthKnown) {
+          fillField('fScadenzaDoc', inlineExp, true);
+          break;
+        }
+        const cands = findSpatialCandidates(b);
+        let foundExp = '';
+        for (const c of cands) {
+          const dt = parseAnyDate(c.text);
+          const yr = dt ? parseInt(dt.slice(6), 10) : 0;
+          if (dt && dt !== birthKnown && yr >= 2015 && yr <= currYear + 20) {
+            foundExp = dt;
+            break;
+          }
+        }
+        if (foundExp) {
+          fillField('fScadenzaDoc', foundExp, true);
+          break;
+        }
+      }
+    }
+
+    if (!document.getElementById('fLuogoNascita').value) {
+      for (const b of boxes) {
+        if (!birthLabelRx.test(b.text)) continue;
+        const inlineStripped = b.text
+          .replace(/^.*?(LUOGO DI NASCITA|COMUNE DI NASCITA|NATO A|NATA A|PLACE OF BIRTH|BIRTHPLACE|LIEU DE NAISSANCE|NE\(E\) A|NEE A|NE A|GEBURTSORT|LUGAR DE NACIMIENTO)\s*[:\/\-]?\s*/, '')
+          .trim();
+        const pool = Array.of();
+        if (inlineStripped.length >= 2) pool.push(inlineStripped);
+        for (const c of findSpatialCandidates(b)) {
+          pool.push(c.text);
+        }
+        for (const rawCand of pool) {
+          if (issueLabelRx.test(rawCand) || expiryLabelRx.test(rawCand) || birthLabelRx.test(rawCand) || stopNoiseRx.test(rawCand)) continue;
+          const cleaned = rawCand
+            .replace(/\b\d{2}[\/\.\-\s]\d{2}[\/\.\-\s](?:19|20)\d{2}\b.*/, '')
+            .replace(/\b(CAN|ITA|FRA|DEU|ESP|CHE|GBR|USA|AUT|BEL|NLD|PRT)\b$/, '')
+            .replace(/[^A-ZÀ-ÖØ-Þ\s\(\)\-']/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (cleaned.length >= 3 && !stopNoiseRx.test(cleaned)) {
+            fillField('fLuogoNascita', cleaned, true);
+            break;
+          }
+        }
+        if (document.getElementById('fLuogoNascita').value) break;
+      }
+    }
+  }
     const lines = rawText.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const birthKnown = document.getElementById('fDataNascita').value.trim();
     const expKnown = document.getElementById('fScadenzaDoc').value.trim();
